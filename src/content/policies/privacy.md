@@ -29,7 +29,7 @@ We process personal data strictly for clear, lawful purposes:
 - Understanding which pages help freshers most so we can improve site clarity and speed
 
 ## 5. Consent and Withdrawing Consent
-By submitting a form or placing an order, you give specific consent for that stated purpose. You may withdraw consent for optional launch alerts or sample follow-ups at any time by replying "stop" or emailing baasitnaabi@gmail.com.
+By submitting a form or placing an order, you give specific consent for that stated purpose. You may withdraw consent for optional launch alerts or sample follow-ups at any time by replying "stop" or emailing support@firststepindia.site.
 
 ## 6. How Long We Keep Data
 We keep order records for as long as required under Indian accounting and tax laws (up to 8 years). Optional waitlist or sample lead details are deleted upon request or once they are no longer needed for the stated purpose.
@@ -59,10 +59,10 @@ Our career guides are intended for college students and graduates aged 18 and ab
 We use HTTPS encryption across the site, restrict access to order records, and rely on PCI-compliant payment infrastructure for transactions. No internet service is 100% immune to risk, so we notify affected users promptly if a significant data issue ever occurs.
 
 ## 12. Data Requests and Grievance Officer
-To access, correct, or delete your personal data, write to baasitnaabi@gmail.com or contact our Grievance Officer listed on our Grievance Redressal page.
+To access, correct, or delete your personal data, write to support@firststepindia.site or contact our Grievance Officer listed on our Grievance Redressal page.
 
 ## 13. Custom Requests
-When you submit the "Tell us what you need" form, we collect only the details needed to read your message and reply to you: your name, email address, optional WhatsApp number, field or target job, your message, and any extra details you choose to share (such as products you are interested in or group size). We use this information only to reply to your request, coordinate custom or group enquiries you ask for, and understand what guides or improvements freshers want next. We store only what is needed, never sell or trade request details, and delete them upon request (write to baasitnaabi@gmail.com with your reference ID).
+When you submit the "Tell us what you need" form, we collect only the details needed to read your message and reply to you: your name, email address, optional WhatsApp number, field or target job, your message, and any extra details you choose to share (such as products you are interested in or group size). We use this information only to reply to your request, coordinate custom or group enquiries you ask for, and understand what guides or improvements freshers want next. We store only what is needed, never sell or trade request details, and delete them upon request (write to support@firststepindia.site with your reference ID).
 
 ## 14. Updates to This Policy
 When we make material changes to this Privacy Policy, we will update the date at the top of this page and note the change clearly on the site.

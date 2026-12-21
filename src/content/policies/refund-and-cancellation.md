@@ -17,7 +17,7 @@ We always resolve the following cases:
 - Corrupted or wrong file: the downloaded file fails to open or is not the product you ordered. We will send a working copy first, or refund you if unresolved.
 
 ## 3. How to Request a Refund or Help
-Email baasitnaabi@gmail.com or message us on WhatsApp at +91 6006584894 with:
+Email support@firststepindia.site or message us on WhatsApp at +91 6006584894 with:
 - Your order ID or UPI transaction reference number
 - The email address used during checkout
 - A brief note (or screenshot) describing the issue

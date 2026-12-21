@@ -28,4 +28,4 @@ Each order is meant for a single person. Buying a copy for yourself does not gra
 If a paid file is redistributed in breach of this licence, we may revoke download access for the associated order, decline future sales, and pursue applicable remedies under the Indian Copyright Act, 1957 and related laws.
 
 ## 6. Group or College Bulk Requests
-If a college placement cell or student club wants copies for a batch, email baasitnaabi@gmail.com for fair bulk pricing instead of sharing one file.
+If a college placement cell or student club wants copies for a batch, email support@firststepindia.site for fair bulk pricing instead of sharing one file.

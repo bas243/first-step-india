@@ -23,11 +23,11 @@ A backup download link or attachment is also sent to the email address you enter
 ## 5. If Your Email Does Not Arrive
 - Wait up to 10 minutes and refresh your inbox.
 - Check your Spam, Junk, Updates, or Promotions tabs.
-- Search your mail for "First Step India" or "baasitnaabi@gmail.com".
+- Search your mail for "First Step India" or "support@firststepindia.site".
 - If it is still missing, message us with your payment ID and we will re-send the file directly.
 
 ## 6. Re-send Process
-Send your checkout email and payment reference ID to baasitnaabi@gmail.com or WhatsApp +91 6006584894. Once verified, we re-send your personal link within 48 hours (usually much faster during support hours).
+Send your checkout email and payment reference ID to support@firststepindia.site or WhatsApp +91 6006584894. Once verified, we re-send your personal link within 48 hours (usually much faster during support hours).
 
 ## 7. File Format and Size
 - **Interview Mastery Book**: standard PDF file (~216 KB, 79+ pages), readable offline once saved to your device.

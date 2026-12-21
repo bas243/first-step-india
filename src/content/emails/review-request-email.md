@@ -1,7 +1,7 @@
 ---
 subject: "Quick question about the Interview Mastery Book — how did it go?"
 sendAfterDays: "3"
-from: "baasitnaabi@gmail.com"
+from: "support@firststepindia.site"
 ---
 
 Hi {{FIRST_NAME}},

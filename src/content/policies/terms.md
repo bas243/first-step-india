@@ -8,7 +8,7 @@ plainWords:
 ---
 
 ## 1. Who We Are
-These Terms and Conditions govern your use of this website and purchase of digital products from First Step India, located at Srinagar, Jammu and Kashmir 190019, India. You can reach us at baasitnaabi@gmail.com or +91 6006584894.
+These Terms and Conditions govern your use of this website and purchase of digital products from First Step India, located at Srinagar, Jammu and Kashmir 190019, India. You can reach us at support@firststepindia.site or +91 6006584894.
 
 ## 2. Acceptance of Terms
 By browsing this site, downloading a free sample, or purchasing any digital guide, you agree to these Terms and Conditions, our Privacy Policy, our Refund and Cancellation Policy, and our Digital Delivery Policy.
@@ -56,5 +56,5 @@ We may update these Terms from time to time to reflect new products or legal req
 When you submit a request through our "Tell us what you need" page (such as a custom bundle, new guide idea, website suggestion, or college group enquiry), sending a request does not create an obligation on us to build or supply it, nor does it charge you anything. For any custom bundle or group pack we agree to prepare, we will confirm the scope, timeline, and price in writing before you pay anything. Feedback or product ideas you voluntarily share help us decide what to improve or build next; please do not send confidential or proprietary material belonging to someone else.
 
 ## 17. Contact
-If you have a question about these Terms, email us at baasitnaabi@gmail.com or write to Srinagar, Jammu and Kashmir 190019, India.
+If you have a question about these Terms, email us at support@firststepindia.site or write to Srinagar, Jammu and Kashmir 190019, India.
 

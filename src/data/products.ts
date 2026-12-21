@@ -265,7 +265,7 @@ export const PRODUCTS: ProductRecord[] = [
         id: 'pfaq-4',
         question: 'What if I have payment trouble or do not receive the link?',
         answer:
-          'Message us on WhatsApp (+91 6006584894) or email baasitnaabi@gmail.com with your payment reference ID. We verify and re-send your download link directly.',
+          'Message us on WhatsApp (+91 6006584894) or email support@firststepindia.site with your payment reference ID. We verify and re-send your download link directly.',
       },
     ],
   },

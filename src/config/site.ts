@@ -46,7 +46,7 @@ export const SITE_CONFIG = {
     location: 'Srinagar, Jammu and Kashmir, India',
     address: 'Srinagar, Jammu and Kashmir 190019, India',
     phoneDisplay: '+91 6006584894',
-    email: 'baasitnaabi@gmail.com',
+    email: 'support@firststepindia.site',
     gstin: 'GST not applicable',
     jurisdictionCity: 'Srinagar, Jammu and Kashmir',
     supportHours: 'Monday to Saturday, 10:00 AM – 6:30 PM IST',
@@ -74,7 +74,7 @@ export const SITE_CONFIG = {
   grievanceOfficer: {
     name: 'Basit',
     designation: 'Founder / Grievance Officer',
-    email: 'baasitnaabi@gmail.com',
+    email: 'support@firststepindia.site',
     phone: '+91 6006584894',
     address: 'Srinagar, Jammu and Kashmir 190019, India',
     workingHours: 'Monday to Friday, 10:00 AM – 6:00 PM IST',
