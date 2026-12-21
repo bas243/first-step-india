@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -19,8 +19,10 @@ import { COLLECTIONS } from '../../data/collections';
 import { getSeoForPath } from '../../data/seo';
 import { shouldShowReviewsLink } from '../../data/reviews';
 import { formatInr, getWhatsAppHref, isCheckoutUrlConfigured } from '../../utils/validation';
+import { fetchPaymentConfig } from '../../utils/razorpay';
 import { trackEvent } from '../../utils/analytics';
 import { BrandWordmark } from '../ui/Primitives';
+import { CheckoutModal } from '../checkout/CheckoutModal';
 
 /* Edge-to-edge responsive SVG wordmark cropped subtly at bottom.
    Core permanent element of the footer design — do not remove, shrink, or hide. */
@@ -230,17 +232,41 @@ function QuietCookieNotice() {
   );
 }
 
+interface CheckoutContextValue {
+  razorpayConfigured: boolean;
+  openCheckout: (productId: string) => void;
+}
+
+const CheckoutContext = createContext<CheckoutContextValue>({
+  razorpayConfigured: false,
+  openCheckout: () => {},
+});
+
 /* Main shared buy handler */
 export function useBuyAction() {
-  const configured = isCheckoutUrlConfigured(SITE_CONFIG.CHECKOUT_URL);
+  const { razorpayConfigured, openCheckout } = useContext(CheckoutContext);
+  const urlConfigured = isCheckoutUrlConfigured(SITE_CONFIG.CHECKOUT_URL);
   return {
-    configured,
-    handleBuyClick: (navigate?: (path: string) => void) => {
-      trackEvent('begin_checkout', { item_id: 'fresher-interview-question-bank' });
-      if (configured) {
-        window.open(SITE_CONFIG.CHECKOUT_URL, '_blank', 'noopener,noreferrer');
+    configured: razorpayConfigured || urlConfigured,
+    razorpayConfigured,
+    openCheckout,
+    handleBuyClick: (
+      navigate?: (path: string) => void,
+      productId = 'fresher-interview-question-bank'
+    ) => {
+      if (razorpayConfigured) {
+        openCheckout(productId);
+        return;
+      }
+      trackEvent('begin_checkout', { item_id: productId });
+      if (urlConfigured) {
+        const fallbackUrl =
+          productId === 'fresher-interview-question-bank'
+            ? SITE_CONFIG.CHECKOUT_URL
+            : SITE_CONFIG.ATS_CHECKOUT_URL;
+        window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
       } else if (navigate) {
-        navigate('/products/fresher-interview-question-bank#buy-box');
+        navigate(`/products/${productId}#buy-box`);
       }
     },
   };
@@ -265,6 +291,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [shopOpen, setShopOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [curtainKey, setCurtainKey] = useState(0);
+  const [razorpayConfigured, setRazorpayConfigured] = useState(false);
+  const [checkoutProductId, setCheckoutProductId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchPaymentConfig().then((cfg) => {
+      if (active) setRazorpayConfigured(cfg.configured);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const lastScrollY = useRef(0);
   const shopMenuRef = useRef<HTMLDivElement | null>(null);
@@ -395,6 +433,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
     location.pathname.startsWith('/products');
 
   return (
+    <CheckoutContext.Provider
+      value={{
+        razorpayConfigured,
+        openCheckout: (productId: string) => setCheckoutProductId(productId),
+      }}
+    >
     <div className="min-h-screen flex flex-col bg-white text-[#0F1F1A]">
       <SeoSync />
 
@@ -991,6 +1035,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </footer>
 
       <QuietCookieNotice />
+      <CheckoutModal
+        open={Boolean(checkoutProductId)}
+        productId={checkoutProductId}
+        onClose={() => setCheckoutProductId(null)}
+      />
     </div>
+    </CheckoutContext.Provider>
   );
 }

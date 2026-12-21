@@ -40,10 +40,10 @@ export function ProductPage() {
   const product = foundProduct && foundProduct.status === 'available' ? foundProduct : null;
   const isFlagship = product?.slug === 'fresher-interview-question-bank';
   const collection = product ? getCollectionBySlug(product.collectionSlug) : undefined;
-  const { handleBuyClick } = useBuyAction();
+  const { razorpayConfigured, openCheckout, handleBuyClick } = useBuyAction();
 
   const checkoutUrl = isFlagship ? SITE_CONFIG.CHECKOUT_URL : SITE_CONFIG.ATS_CHECKOUT_URL;
-  const configured = isCheckoutUrlConfigured(checkoutUrl);
+  const configured = razorpayConfigured || isCheckoutUrlConfigured(checkoutUrl);
   const priceInr = product?.priceInr ?? SITE_CONFIG.flagshipPriceInr;
   const originalPriceInr = isFlagship ? SITE_CONFIG.flagshipOriginalPriceInr : null;
   const realDiscount = getRealDiscountPercent(priceInr, originalPriceInr);
@@ -118,9 +118,13 @@ export function ProductPage() {
   }, []);
 
   const triggerBuy = () => {
+    if (razorpayConfigured && product) {
+      openCheckout(product.id);
+      return;
+    }
     if (configured) {
       if (isFlagship) {
-        handleBuyClick(navigate);
+        handleBuyClick(navigate, product!.id);
       } else {
         trackEvent('begin_checkout', { item_id: product!.id });
         window.open(checkoutUrl, '_blank', 'noopener,noreferrer');
@@ -345,7 +349,7 @@ export function ProductPage() {
                     Payment link not connected yet.
                   </p>
                   <p className="mt-1 text-[#5B6B64]">
-                    Add your live Razorpay URL in <code className="font-semibold text-[#0F1F1A]">src/config/site.ts</code> (<code className="font-semibold text-[#0F1F1A]">{isFlagship ? 'CHECKOUT_URL' : 'ATS_CHECKOUT_URL'}</code>). You can preview both outcome pages right now:
+                    Add <code className="font-semibold text-[#0F1F1A]">RAZORPAY_KEY_ID</code> and <code className="font-semibold text-[#0F1F1A]">RAZORPAY_KEY_SECRET</code> as environment variables on your server (Render) to enable live checkout. You can preview both outcome pages right now:
                   </p>
                   <div className="mt-3 flex flex-wrap gap-3 font-semibold">
                     <Link to="/checkout/success" className="text-[#0B3D2E] underline underline-offset-2">

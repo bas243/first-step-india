@@ -13,21 +13,39 @@ import {
 } from './src/utils/requests.ts';
 import { isValidEmail } from './src/utils/validation.ts';
 import {
+  addOrderRecord,
   addRequestRecord,
   addReviewRecord,
   deleteReviewRecord,
   getAdminCredential,
+  getOrderById,
+  incrementOrderDownloadCount,
   listAllReviews,
+  listOrderRecords,
   listOutboxEmails,
   listPublicApprovedReviews,
   listRequestRecords,
+  markOrderPaid,
   saveAdminCredentialOnce,
+  updateOrderEmailStatus,
   updateRequestEmailStatus,
   updateRequestStatus,
   updateReviewStatus,
   verifyPasscodeHash,
 } from './server/store.ts';
-import { sendRequestEmails } from './server/email.ts';
+import { sendOrderDeliveryEmails, sendRequestEmails } from './server/email.ts';
+import {
+  createRazorpayRemoteOrder,
+  createSignedDownloadToken,
+  getPublicRazorpayKeyId,
+  getSafeDownloadTargetUrl,
+  getServerCatalogItem,
+  isRazorpayConfigured,
+  verifyRazorpayPaymentSignature,
+  verifyRazorpayWebhookSignature,
+  verifySignedDownloadToken,
+} from './server/payments.ts';
+import { SITE_CONFIG } from './src/config/site.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -36,6 +54,7 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 const requestLimiter = new MemoryRateLimiter(5, 60 * 60 * 1000); // 5 per hour per IP
 const reviewLimiter = new MemoryRateLimiter(10, 60 * 60 * 1000); // 10 per hour per IP
 const loginLimiter = new MemoryRateLimiter(15, 15 * 60 * 1000); // 15 per 15 min per IP
+const orderLimiter = new MemoryRateLimiter(20, 60 * 60 * 1000); // 20 per hour per IP
 
 // In-memory admin sessions (Bearer token, never cookies/localStorage)
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -101,6 +120,46 @@ async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  // Razorpay webhook MUST receive raw bytes BEFORE express.json() parses the body
+  app.post(
+    '/api/payments/webhook',
+    express.raw({ type: 'application/json', limit: '256kb' }),
+    async (req, res) => {
+      const signature = String(req.headers['x-razorpay-signature'] || '');
+      if (!Buffer.isBuffer(req.body) || !verifyRazorpayWebhookSignature(req.body, signature)) {
+        res.status(400).json({ error: 'Invalid webhook signature.' });
+        return;
+      }
+      try {
+        const event = JSON.parse(req.body.toString('utf8')) as {
+          event?: string;
+          payload?: {
+            payment?: { entity?: { id?: string; order_id?: string } };
+            order?: { entity?: { id?: string } };
+          };
+        };
+        if (event.event === 'payment.captured' || event.event === 'order.paid') {
+          const rzpOrderId =
+            event.payload?.payment?.entity?.order_id || event.payload?.order?.entity?.id;
+          const rzpPaymentId = event.payload?.payment?.entity?.id;
+          if (rzpOrderId && rzpPaymentId) {
+            const marked = markOrderPaid(rzpOrderId, rzpPaymentId);
+            if (marked && marked.newlyPaid) {
+              const token = createSignedDownloadToken(marked.order.id, marked.order.productId);
+              const downloadUrl = `${getAppUrl(req).replace(/\/+$/, '')}/api/downloads/${token}`;
+              const emailStatus = await sendOrderDeliveryEmails(marked.order, downloadUrl);
+              updateOrderEmailStatus(marked.order.id, emailStatus);
+            }
+          }
+        }
+        res.json({ ok: true });
+      } catch (err) {
+        console.error('Webhook handling failed:', err);
+        res.status(500).json({ error: 'Webhook processing error.' });
+      }
+    }
+  );
+
   app.use(express.json({ limit: '100kb' }));
 
   // Minimal safe response headers
@@ -108,6 +167,200 @@ async function startServer() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     next();
+  });
+
+  // GET /api/payments/config — exposes ONLY public Razorpay Key ID (never secret)
+  app.get('/api/payments/config', (_req, res) => {
+    const keyId = getPublicRazorpayKeyId();
+    res.json({
+      configured: Boolean(keyId),
+      keyId,
+    });
+  });
+
+  // POST /api/payments/create-order — authoritative server-side order creation
+  app.post('/api/payments/create-order', async (req, res) => {
+    if (!isRazorpayConfigured()) {
+      res.status(503).json({
+        error: 'Online payments are not configured yet on this server.',
+      });
+      return;
+    }
+
+    const ip = getClientIp(req);
+    if (!orderLimiter.allow(ip)) {
+      res.status(429).json({
+        error: 'Too many checkout attempts from this connection. Please try again shortly.',
+      });
+      return;
+    }
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const productId = typeof body.productId === 'string' ? body.productId.trim() : '';
+    const customerName = typeof body.customerName === 'string' ? body.customerName.trim().slice(0, 80) : '';
+    const customerEmail = typeof body.customerEmail === 'string' ? body.customerEmail.trim().toLowerCase() : '';
+    const rawPhone = typeof body.customerPhone === 'string' ? body.customerPhone.replace(/[^\d+]/g, '').slice(0, 16) : '';
+
+    const item = getServerCatalogItem(productId);
+    if (!item) {
+      res.status(400).json({ error: 'Selected product is not available for purchase.' });
+      return;
+    }
+    if (!customerName || customerName.length < 2) {
+      res.status(400).json({ error: 'Please enter your name for the receipt.' });
+      return;
+    }
+    if (!isValidEmail(customerEmail)) {
+      res.status(400).json({ error: 'Please enter a valid email address so we can send your download link.' });
+      return;
+    }
+
+    const internalId = `ord_${crypto.randomBytes(6).toString('hex')}`;
+    const reference = `FSI-ORD-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+
+    try {
+      const rzpOrder = await createRazorpayRemoteOrder({
+        amountInr: item.amountInr,
+        receipt: reference,
+        productId: item.id,
+        productTitle: item.title,
+        customerEmail,
+        customerName,
+      });
+
+      addOrderRecord({
+        id: internalId,
+        reference,
+        productId: item.id,
+        productSlug: item.slug,
+        productTitle: item.title,
+        amountInr: item.amountInr,
+        currency: 'INR',
+        customerName,
+        customerEmail,
+        customerPhone: rawPhone || undefined,
+        razorpayOrderId: rzpOrder.id,
+        status: 'created',
+        downloadCount: 0,
+        deliveryEmailStatus: 'pending',
+        created_at: new Date().toISOString(),
+      });
+
+      res.status(201).json({
+        ok: true,
+        keyId: getPublicRazorpayKeyId(),
+        orderId: rzpOrder.id,
+        amount: rzpOrder.amount,
+        currency: rzpOrder.currency,
+        reference,
+        productTitle: item.title,
+        productDescription: item.formatLabel,
+        amountInr: item.amountInr,
+        prefill: {
+          name: customerName,
+          email: customerEmail,
+          contact: rawPhone || undefined,
+        },
+      });
+    } catch (err) {
+      console.error('Failed to create Razorpay order:', err);
+      res.status(502).json({
+        error: 'Could not start checkout right now. Please try again in a moment.',
+      });
+    }
+  });
+
+  // POST /api/payments/verify — verifies Razorpay HMAC signature & issues signed download link
+  app.post('/api/payments/verify', async (req, res) => {
+    if (!isRazorpayConfigured()) {
+      res.status(503).json({ error: 'Online payments are not configured on this server.' });
+      return;
+    }
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const orderId = typeof body.razorpay_order_id === 'string' ? body.razorpay_order_id.trim() : '';
+    const paymentId = typeof body.razorpay_payment_id === 'string' ? body.razorpay_payment_id.trim() : '';
+    const signature = typeof body.razorpay_signature === 'string' ? body.razorpay_signature.trim() : '';
+
+    if (!orderId || !paymentId || !signature) {
+      res.status(400).json({ error: 'Missing payment verification details.' });
+      return;
+    }
+
+    if (!verifyRazorpayPaymentSignature(orderId, paymentId, signature)) {
+      res.status(400).json({ error: 'Payment signature could not be verified.' });
+      return;
+    }
+
+    const marked = markOrderPaid(orderId, paymentId);
+    if (!marked) {
+      res.status(404).json({ error: 'Matching order not found.' });
+      return;
+    }
+
+    const { order, newlyPaid } = marked;
+    const token = createSignedDownloadToken(order.id, order.productId);
+    const downloadPath = `/api/downloads/${token}`;
+
+    let emailStatus = order.deliveryEmailStatus;
+    if (newlyPaid || emailStatus === 'pending') {
+      const fullDownloadUrl = `${getAppUrl(req).replace(/\/+$/, '')}${downloadPath}`;
+      emailStatus = await sendOrderDeliveryEmails(order, fullDownloadUrl);
+      updateOrderEmailStatus(order.id, emailStatus);
+    }
+
+    res.json({
+      ok: true,
+      orderRef: order.reference,
+      paymentId: order.razorpayPaymentId || paymentId,
+      productId: order.productId,
+      productSlug: order.productSlug,
+      productTitle: order.productTitle,
+      amountInr: order.amountInr,
+      customerEmail: order.customerEmail,
+      downloadPath,
+      downloadReady: Boolean(getSafeDownloadTargetUrl(order.productId)),
+      emailStatus,
+    });
+  });
+
+  // GET /api/downloads/:token — serves verified digital purchase without exposing raw Drive URL
+  app.get('/api/downloads/:token', (req, res) => {
+    const payload = verifySignedDownloadToken(req.params.token);
+    if (!payload) {
+      res.status(403).send(
+        'This download link has expired or is invalid. Please reply to your order email or message us on WhatsApp at +91 6006584894 with your payment ID for a fresh link.'
+      );
+      return;
+    }
+
+    const order = getOrderById(payload.oid);
+    if (!order || order.status !== 'paid' || order.productId !== payload.pid) {
+      res.status(404).send(
+        'We could not find a confirmed order for this link. Please contact support@firststepindia.site.'
+      );
+      return;
+    }
+
+    const targetUrl = getSafeDownloadTargetUrl(order.productId);
+    if (!targetUrl) {
+      res.status(503).send(
+        `Your payment (${order.reference}) is confirmed! Our automated file link is being connected. Please WhatsApp +91 6006584894 or email support@firststepindia.site with your order reference for instant delivery.`
+      );
+      return;
+    }
+
+    const maxDownloads = Number(SITE_CONFIG.refundTimeline.maxDownloads) || 5;
+    const check = incrementOrderDownloadCount(order.id, maxDownloads);
+    if (!check.allowed) {
+      res.status(403).send(
+        `This link has reached its ${maxDownloads}-download limit. Please email support@firststepindia.site or WhatsApp +91 6006584894 with order reference ${order.reference} to have it reset.`
+      );
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.redirect(302, targetUrl);
   });
 
   // POST /api/request — custom bundle / idea / website / group request
@@ -334,9 +587,11 @@ async function startServer() {
     res.json({
       requests: listRequestRecords(),
       outbox: listOutboxEmails(),
+      orders: listOrderRecords(),
       emailConfigured: Boolean(
         process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim()
       ),
+      paymentsConfigured: isRazorpayConfigured(),
     });
   });
 

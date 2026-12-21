@@ -32,11 +32,35 @@ export interface OutboxEmail {
   replyTo?: string;
   subject: string;
   text: string;
-  kind: 'requester_confirmation' | 'owner_notification';
+  kind:
+    | 'requester_confirmation'
+    | 'owner_notification'
+    | 'order_delivery'
+    | 'order_owner_notification';
   reference: string;
   mode: 'sent' | 'queued_outbox' | 'failed';
   error?: string;
   created_at: string;
+}
+
+export interface OrderRecord {
+  id: string;
+  reference: string;
+  productId: string;
+  productSlug: string;
+  productTitle: string;
+  amountInr: number;
+  currency: 'INR';
+  customerName: string;
+  customerEmail: string;
+  customerPhone?: string;
+  razorpayOrderId: string;
+  razorpayPaymentId?: string;
+  status: 'created' | 'paid' | 'failed';
+  downloadCount: number;
+  deliveryEmailStatus: 'pending' | 'sent' | 'queued_outbox' | 'failed';
+  created_at: string;
+  paid_at?: string;
 }
 
 export interface AdminCredential {
@@ -49,6 +73,7 @@ interface StoreShape {
   requests: CustomerRequestRecord[];
   reviews: StoredReview[];
   outbox: OutboxEmail[];
+  orders: OrderRecord[];
   adminCredential: AdminCredential | null;
 }
 
@@ -56,6 +81,7 @@ const DEFAULT_STORE: StoreShape = {
   requests: [],
   reviews: [],
   outbox: [],
+  orders: [],
   adminCredential: null,
 };
 
@@ -80,7 +106,7 @@ function getStorePath(): string {
 export function readStore(): StoreShape {
   const storePath = getStorePath();
   if (!fs.existsSync(storePath)) {
-    return { requests: [], reviews: [], outbox: [], adminCredential: null };
+    return { requests: [], reviews: [], outbox: [], orders: [], adminCredential: null };
   }
   try {
     const raw = fs.readFileSync(storePath, 'utf8');
@@ -89,6 +115,7 @@ export function readStore(): StoreShape {
       requests: Array.isArray(parsed.requests) ? parsed.requests : [],
       reviews: Array.isArray(parsed.reviews) ? parsed.reviews : [],
       outbox: Array.isArray(parsed.outbox) ? parsed.outbox : [],
+      orders: Array.isArray(parsed.orders) ? parsed.orders : [],
       adminCredential: parsed.adminCredential ?? null,
     };
   } catch {
@@ -217,4 +244,74 @@ export function saveAdminCredentialOnce(passcode: string): boolean {
   };
   writeStore(store);
   return true;
+}
+
+export function addOrderRecord(order: OrderRecord): OrderRecord {
+  const store = readStore();
+  store.orders.unshift(order);
+  writeStore(store);
+  return order;
+}
+
+export function getOrderById(id: string): OrderRecord | null {
+  return readStore().orders.find((o) => o.id === id) ?? null;
+}
+
+export function getOrderByRazorpayOrderId(razorpayOrderId: string): OrderRecord | null {
+  return readStore().orders.find((o) => o.razorpayOrderId === razorpayOrderId) ?? null;
+}
+
+export function markOrderPaid(
+  razorpayOrderId: string,
+  razorpayPaymentId: string
+): { order: OrderRecord; newlyPaid: boolean } | null {
+  const store = readStore();
+  const idx = store.orders.findIndex((o) => o.razorpayOrderId === razorpayOrderId);
+  if (idx === -1) return null;
+  const current = store.orders[idx];
+  if (current.status === 'paid') {
+    return { order: current, newlyPaid: false };
+  }
+  const updated: OrderRecord = {
+    ...current,
+    status: 'paid',
+    razorpayPaymentId,
+    paid_at: new Date().toISOString(),
+  };
+  store.orders[idx] = updated;
+  writeStore(store);
+  return { order: updated, newlyPaid: true };
+}
+
+export function updateOrderEmailStatus(
+  id: string,
+  deliveryEmailStatus: OrderRecord['deliveryEmailStatus']
+): void {
+  const store = readStore();
+  const idx = store.orders.findIndex((o) => o.id === id);
+  if (idx === -1) return;
+  store.orders[idx] = { ...store.orders[idx], deliveryEmailStatus };
+  writeStore(store);
+}
+
+export function incrementOrderDownloadCount(id: string, maxDownloads: number): {
+  allowed: boolean;
+  count: number;
+} {
+  const store = readStore();
+  const idx = store.orders.findIndex((o) => o.id === id);
+  if (idx === -1) return { allowed: false, count: 0 };
+  const current = store.orders[idx];
+  if (current.status !== 'paid') return { allowed: false, count: current.downloadCount };
+  if (current.downloadCount >= maxDownloads) {
+    return { allowed: false, count: current.downloadCount };
+  }
+  const nextCount = current.downloadCount + 1;
+  store.orders[idx] = { ...current, downloadCount: nextCount };
+  writeStore(store);
+  return { allowed: true, count: nextCount };
+}
+
+export function listOrderRecords(): OrderRecord[] {
+  return readStore().orders;
 }

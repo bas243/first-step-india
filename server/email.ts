@@ -5,7 +5,7 @@ import {
   type CustomerRequestRecord,
 } from '../src/utils/requests.ts';
 import { SITE_BRAND_LABEL, SITE_CONFIG } from '../src/config/site.ts';
-import { addOutboxEmail, type OutboxEmail } from './store.ts';
+import { addOutboxEmail, type OrderRecord, type OutboxEmail } from './store.ts';
 
 function buildSummaryLines(record: CustomerRequestRecord): string[] {
   const lines = [
@@ -204,6 +204,105 @@ export async function sendRequestEmails(
       html: ownerHtml,
       kind: 'owner_notification',
       reference: record.reference,
+    }),
+  ]);
+
+  if (r1 === 'sent' && r2 === 'sent') return 'sent';
+  if (r1 === 'failed' || r2 === 'failed') return 'failed';
+  return 'queued_outbox';
+}
+
+export async function sendOrderDeliveryEmails(
+  order: OrderRecord,
+  downloadUrl: string
+): Promise<'sent' | 'queued_outbox' | 'failed'> {
+  const supportEmail = process.env.OWNER_EMAIL?.trim() || SITE_CONFIG.business.email;
+  const brand = SITE_BRAND_LABEL;
+  const signOff = `The ${brand} Team`;
+  const validityDays = SITE_CONFIG.refundTimeline.linkValidityDays;
+  const maxDownloads = SITE_CONFIG.refundTimeline.maxDownloads;
+
+  const buyerSubject = `Your ${order.productTitle} download link (${order.reference})`;
+  const buyerText = [
+    `Hi ${order.customerName},`,
+    '',
+    `Thank you for your purchase! Your payment of INR ${order.amountInr} for "${order.productTitle}" is confirmed.`,
+    '',
+    `Download your guide here:`,
+    downloadUrl,
+    '',
+    `Order reference: ${order.reference}`,
+    `Payment ID: ${order.razorpayPaymentId || 'Confirmed'}`,
+    `Link note: Valid for ${validityDays} days (up to ${maxDownloads} downloads). Save a copy to your phone Files or Google Drive.`,
+    '',
+    `Need help? Reply to this email or message us on WhatsApp at ${SITE_CONFIG.whatsappDisplay}.`,
+    '',
+    'Warmly,',
+    signOff,
+  ].join('\n');
+
+  const buyerHtml = `
+    <div style="font-family:system-ui,-apple-system,sans-serif;color:#0F1F1A;line-height:1.6;max-width:560px;">
+      <p>Hi ${escapeHtml(order.customerName)},</p>
+      <p>Thank you for your purchase! Your payment of <strong>INR ${escapeHtml(String(order.amountInr))}</strong> for <strong>${escapeHtml(order.productTitle)}</strong> is confirmed.</p>
+      <p style="margin:24px 0;">
+        <a href="${escapeHtml(downloadUrl)}" style="display:inline-block;background:#0B3D2E;color:#ffffff;padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:600;">Download your guide</a>
+      </p>
+      <p style="font-size:13px;color:#384942;">
+        <strong>Order reference:</strong> ${escapeHtml(order.reference)}<br/>
+        <strong>Payment ID:</strong> ${escapeHtml(order.razorpayPaymentId || 'Confirmed')}<br/>
+        <strong>Link note:</strong> Valid for ${escapeHtml(validityDays)} days (up to ${escapeHtml(maxDownloads)} downloads). Please save a copy inside your phone Files or Google Drive.
+      </p>
+      <p style="font-size:13px;color:#384942;">Need help? Reply to this email or message us on WhatsApp at ${escapeHtml(SITE_CONFIG.whatsappDisplay)}.</p>
+      <p style="margin-top:24px;">Warmly,<br/>${escapeHtml(signOff)}</p>
+    </div>
+  `;
+
+  const ownerSubject = `[Paid Order ${order.reference}] ${order.productTitle} — INR ${order.amountInr}`;
+  const ownerText = [
+    `New paid order received!`,
+    '',
+    `Order reference: ${order.reference}`,
+    `Product: ${order.productTitle}`,
+    `Amount: INR ${order.amountInr}`,
+    `Buyer: ${order.customerName} <${order.customerEmail}>`,
+    order.customerPhone ? `Phone: ${order.customerPhone}` : '',
+    `Razorpay Order ID: ${order.razorpayOrderId}`,
+    `Razorpay Payment ID: ${order.razorpayPaymentId || 'Confirmed'}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const ownerHtml = `
+    <div style="font-family:system-ui,-apple-system,sans-serif;color:#0F1F1A;line-height:1.6;max-width:560px;">
+      <h2 style="margin:0 0 12px;color:#0B3D2E;">Paid order: ${escapeHtml(order.reference)}</h2>
+      <p><strong>Product:</strong> ${escapeHtml(order.productTitle)} (INR ${escapeHtml(String(order.amountInr))})</p>
+      <p><strong>Buyer:</strong> ${escapeHtml(order.customerName)} (${escapeHtml(order.customerEmail)})${order.customerPhone ? ` · ${escapeHtml(order.customerPhone)}` : ''}</p>
+      <p style="font-size:13px;color:#384942;">
+        Razorpay Order ID: ${escapeHtml(order.razorpayOrderId)}<br/>
+        Razorpay Payment ID: ${escapeHtml(order.razorpayPaymentId || 'Confirmed')}
+      </p>
+    </div>
+  `;
+
+  const [r1, r2] = await Promise.all([
+    dispatchEmail({
+      to: order.customerEmail,
+      replyTo: supportEmail.includes('[') ? undefined : supportEmail,
+      subject: buyerSubject,
+      text: buyerText,
+      html: buyerHtml,
+      kind: 'order_delivery',
+      reference: order.reference,
+    }),
+    dispatchEmail({
+      to: supportEmail,
+      replyTo: order.customerEmail,
+      subject: ownerSubject,
+      text: ownerText,
+      html: ownerHtml,
+      kind: 'order_owner_notification',
+      reference: order.reference,
     }),
   ]);
 

@@ -1,37 +1,51 @@
 import { useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Download, Mail, MessageCircle, RotateCcw } from 'lucide-react';
 import { SITE_CONFIG } from '../config/site';
-import { getWhatsAppHref, isCheckoutUrlConfigured } from '../utils/validation';
+import { getWhatsAppHref, formatInr } from '../utils/validation';
+import { isSafeDownloadPath, type VerifiedOrderState } from '../utils/razorpay';
 import { triggerSamplePdfDownload } from '../utils/download';
 import { trackEvent } from '../utils/analytics';
+import { useBuyAction } from '../components/layout/Layout';
 import { SuccessTick } from '../components/ui/Primitives';
+
+interface SuccessLocationState {
+  verifiedOrder?: VerifiedOrderState;
+}
+
+interface FailedLocationState {
+  productId?: string;
+  reason?: string;
+}
 
 /* /checkout/success (noindex) */
 export function CheckoutSuccessPage() {
+  const location = useLocation();
+  const state = (location.state as SuccessLocationState | null) || null;
+  const verifiedOrder = state?.verifiedOrder;
+  const hasVerifiedDownload =
+    Boolean(verifiedOrder) && isSafeDownloadPath(verifiedOrder?.downloadPath);
   const trackedRef = useRef(false);
+
   const waHref = getWhatsAppHref(
     SITE_CONFIG.whatsappNumber,
-    'Hi, I just completed payment for the Interview Mastery Book and need help with my download.'
+    verifiedOrder
+      ? `Hi, I just completed payment (${verifiedOrder.orderRef} / ${verifiedOrder.paymentId}) for ${verifiedOrder.productTitle} and need help with my download.`
+      : 'Hi, I just completed payment for my First Step India guide and need help with my download.'
   );
 
   useEffect(() => {
     if (!trackedRef.current) {
       trackedRef.current = true;
       trackEvent('purchase', {
-        item_id: 'fresher-interview-question-bank',
-        value_inr: SITE_CONFIG.flagshipPriceInr,
+        item_id: verifiedOrder?.productId || 'fresher-interview-question-bank',
+        value_inr: verifiedOrder?.amountInr || SITE_CONFIG.flagshipPriceInr,
       });
     }
-  }, []);
+  }, [verifiedOrder]);
 
-  const handleDownload = () => {
-    if (SITE_CONFIG.flagshipPdfUrl) {
-      window.open(SITE_CONFIG.flagshipPdfUrl, '_blank', 'noopener,noreferrer');
-    } else {
-      // Fallback sample file until protected server delivery is wired with Razorpay keys
-      triggerSamplePdfDownload();
-    }
+  const handleFallbackDownload = () => {
+    triggerSamplePdfDownload();
   };
 
   return (
@@ -42,36 +56,96 @@ export function CheckoutSuccessPage() {
             <SuccessTick size={64} />
           </div>
 
-          <p className="type-label mt-6 text-[#10905A]">Payment confirmed</p>
+          <p className="type-label mt-6 text-[#10905A]">
+            {verifiedOrder ? 'Payment verified' : 'Payment confirmed'}
+          </p>
           <h1 className="type-h1 mt-2 text-[#0F1F1A]">
-            Thank you — your guide is ready.
+            {verifiedOrder
+              ? `Thank you — your ${verifiedOrder.productTitle} is ready.`
+              : 'Thank you — your guide is ready.'}
           </h1>
           <p className="mx-auto mt-3 max-w-[46ch] text-sm leading-relaxed text-[#5B6B64]">
-            Tap below to download your PDF directly. A backup copy is also emailed within {SITE_CONFIG.refundTimeline.emailDeliveryMinutes} minutes (please check Spam or Promotions if you do not see it).
+            {verifiedOrder ? (
+              <>
+                A backup copy is also sent to{' '}
+                <strong className="text-[#0F1F1A]">{verifiedOrder.customerEmail}</strong>{' '}
+                within {SITE_CONFIG.refundTimeline.emailDeliveryMinutes} minutes (please check Spam or Promotions if you do not see it).
+              </>
+            ) : (
+              <>
+                Tap below to download your preview copy, or open the verified download link sent to your email within{' '}
+                {SITE_CONFIG.refundTimeline.emailDeliveryMinutes} minutes.
+              </>
+            )}
           </p>
 
+          {verifiedOrder && (
+            <div className="mx-auto mt-6 grid max-w-md gap-2 rounded-xl border border-[#0F1F1A]/10 bg-[#F7FAF8] px-4 py-3 text-left text-xs text-[#5B6B64]">
+              <div className="flex items-center justify-between gap-4">
+                <span>Order reference</span>
+                <span className="font-semibold tabular-nums text-[#0F1F1A]">
+                  {verifiedOrder.orderRef}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <span>Payment ID</span>
+                <span className="font-semibold tabular-nums text-[#0F1F1A]">
+                  {verifiedOrder.paymentId}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <span>Amount paid</span>
+                <span className="font-semibold tabular-nums text-[#0F1F1A]">
+                  {formatInr(verifiedOrder.amountInr)}
+                </span>
+              </div>
+            </div>
+          )}
+
           <div className="mt-8 flex flex-col items-center gap-3">
-            <button
-              type="button"
-              onClick={handleDownload}
-              className="btn-primary w-full max-w-sm justify-center"
-            >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              <span>Download your PDF</span>
-            </button>
-            {!SITE_CONFIG.flagshipPdfUrl && (
-              <p className="text-[11px] text-[#5B6B64]">
-                Owner note: currently downloading the preview sample until <code>flagshipPdfUrl</code> is set in <code>src/config/site.ts</code>.
-              </p>
+            {hasVerifiedDownload && verifiedOrder ? (
+              verifiedOrder.downloadReady ? (
+                <a
+                  href={verifiedOrder.downloadPath}
+                  className="btn-primary w-full max-w-sm justify-center"
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  <span>Download your guide</span>
+                </a>
+              ) : (
+                <div className="max-w-sm rounded-xl border border-[#10905A]/25 bg-[#E8F5EE]/70 p-4 text-xs leading-relaxed text-[#0F1F1A]">
+                  <p className="font-semibold text-[#0B3D2E]">
+                    Payment verified — file link arriving shortly.
+                  </p>
+                  <p className="mt-1 text-[#5B6B64]">
+                    Message us on WhatsApp or reply to your order email with reference{' '}
+                    <strong>{verifiedOrder.orderRef}</strong> for immediate delivery.
+                  </p>
+                </div>
+              )
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleFallbackDownload}
+                  className="btn-primary w-full max-w-sm justify-center"
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  <span>Download sample PDF</span>
+                </button>
+                <p className="text-[11px] text-[#5B6B64]">
+                  Preview page. Real buyers receive a personal expiring download link right after Razorpay payment verification.
+                </p>
+              </>
             )}
           </div>
 
           {/* 3-step first actions */}
           <div className="mt-10 grid gap-4 border-t border-[#0F1F1A]/10 pt-8 text-left sm:grid-cols-3">
             {[
-              { step: '01', text: 'Save the PDF inside your phone Files or Google Drive.' },
-              { step: '02', text: 'Read Section 01 today and write your 60-second intro.' },
-              { step: '03', text: 'Follow the 14-day plan and Story Bank worksheet.' },
+              { step: '01', text: 'Save the file inside your phone Files or Google Drive.' },
+              { step: '02', text: 'Start with the Quick Start section today.' },
+              { step: '03', text: 'Follow the checklist before your next application or interview.' },
             ].map((item) => (
               <div key={item.step} className="rounded-xl bg-[#F7FAF8] p-4">
                 <span className="font-display text-xs font-bold text-[#10905A]">{item.step}</span>
@@ -103,7 +177,7 @@ export function CheckoutSuccessPage() {
           </div>
 
           <div className="mt-6 border-t border-[#0F1F1A]/8 pt-5 text-xs text-[#5B6B64]">
-            Used the book?{' '}
+            Used the guide?{' '}
             <Link to="/reviews#submit" className="font-semibold text-[#0B3D2E] underline underline-offset-2 hover:text-[#10905A]">
               Tell us what you think.
             </Link>
@@ -116,10 +190,15 @@ export function CheckoutSuccessPage() {
 
 /* /checkout/failed (noindex) */
 export function CheckoutFailedPage() {
-  const configured = isCheckoutUrlConfigured(SITE_CONFIG.CHECKOUT_URL);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { razorpayConfigured, openCheckout } = useBuyAction();
+  const state = (location.state as FailedLocationState | null) || null;
+  const retryProductId = state?.productId || 'fresher-interview-question-bank';
+
   const waHref = getWhatsAppHref(
     SITE_CONFIG.whatsappNumber,
-    'Hi, my payment for the Interview Mastery Book did not go through.'
+    'Hi, my payment for a First Step India guide did not go through.'
   );
 
   return (
@@ -135,25 +214,29 @@ export function CheckoutFailedPage() {
             No worries — your payment didn’t go through.
           </h1>
           <p className="mx-auto mt-3 max-w-[46ch] text-sm leading-relaxed text-[#5B6B64]">
+            {state?.reason ? `${state.reason} ` : ''}
             If any amount was debited from your UPI app or bank, it is usually reversed automatically within a few working days. You can safely try again below or reach us with your reference ID.
           </p>
 
           <div className="mt-8 flex flex-wrap justify-center gap-4">
-            {configured ? (
-              <a
-                href={SITE_CONFIG.CHECKOUT_URL}
-                target="_blank"
-                rel="noopener noreferrer"
+            {razorpayConfigured ? (
+              <button
+                type="button"
+                onClick={() => openCheckout(retryProductId)}
                 className="btn-primary"
               >
                 <span>Try payment again</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </a>
+              </button>
             ) : (
-              <Link to="/products/fresher-interview-question-bank" className="btn-primary">
+              <button
+                type="button"
+                onClick={() => navigate(`/products/${retryProductId}`)}
+                className="btn-primary"
+              >
                 <span>Back to guide page</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
+              </button>
             )}
             <Link to="/contact" className="btn-secondary">
               Contact support
