@@ -1,0 +1,413 @@
+import 'dotenv/config';
+import express from 'express';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createServer as createViteServer } from 'vite';
+import {
+  generateRequestReference,
+  isValidRequestStatus,
+  MemoryRateLimiter,
+  validateRequestPayload,
+  type CustomerRequestRecord,
+} from './src/utils/requests.ts';
+import { isValidEmail } from './src/utils/validation.ts';
+import {
+  addRequestRecord,
+  addReviewRecord,
+  deleteReviewRecord,
+  getAdminCredential,
+  listAllReviews,
+  listOutboxEmails,
+  listPublicApprovedReviews,
+  listRequestRecords,
+  saveAdminCredentialOnce,
+  updateRequestEmailStatus,
+  updateRequestStatus,
+  updateReviewStatus,
+  verifyPasscodeHash,
+} from './server/store.ts';
+import { sendRequestEmails } from './server/email.ts';
+
+const PORT = Number(process.env.PORT) || 3000;
+const IS_PROD = process.env.NODE_ENV === 'production';
+
+// Rate limiters
+const requestLimiter = new MemoryRateLimiter(5, 60 * 60 * 1000); // 5 per hour per IP
+const reviewLimiter = new MemoryRateLimiter(10, 60 * 60 * 1000); // 10 per hour per IP
+const loginLimiter = new MemoryRateLimiter(15, 15 * 60 * 1000); // 15 per 15 min per IP
+
+// In-memory admin sessions (Bearer token, never cookies/localStorage)
+const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const adminSessions = new Map<string, number>();
+
+function issueSessionToken(): string {
+  const token = crypto.randomBytes(32).toString('hex');
+  adminSessions.set(token, Date.now() + SESSION_TTL_MS);
+  return token;
+}
+
+function getValidBearerToken(req: express.Request): string | null {
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) return null;
+  const token = header.slice(7).trim();
+  if (!token) return null;
+  const expiresAt = adminSessions.get(token);
+  if (!expiresAt) return null;
+  if (Date.now() > expiresAt) {
+    adminSessions.delete(token);
+    return null;
+  }
+  return token;
+}
+
+function requireAdmin(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+): void {
+  const token = getValidBearerToken(req);
+  if (!token) {
+    res.status(401).json({ error: 'Please sign in as admin to view this.' });
+    return;
+  }
+  next();
+}
+
+function getClientIp(req: express.Request): string {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.length > 0) {
+    return forwarded.split(',')[0].trim();
+  }
+  return req.ip || req.socket.remoteAddress || 'unknown';
+}
+
+function getAppUrl(req: express.Request): string {
+  const configured = process.env.APP_URL?.trim();
+  if (configured && configured.startsWith('http')) return configured;
+  const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'http';
+  const host = (req.headers['x-forwarded-host'] as string) || req.headers.host || `localhost:${PORT}`;
+  return `${proto}://${host}`;
+}
+
+function timingSafeStringMatch(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+async function startServer() {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '100kb' }));
+
+  // Minimal safe response headers
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+
+  // POST /api/request — custom bundle / idea / website / group request
+  app.post('/api/request', async (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+
+    // Honeypot check: silently succeed without saving/sending for bots
+    if (typeof body.website === 'string' && body.website.trim().length > 0) {
+      res.status(200).json({ ok: true, id: 'ignored', reference: generateRequestReference() });
+      return;
+    }
+
+    const ip = getClientIp(req);
+    if (!requestLimiter.allow(ip)) {
+      res.status(429).json({
+        error: 'We have received quite a few requests from this connection. Please wait a little before sending another, or message us on WhatsApp.',
+      });
+      return;
+    }
+
+    const validation = validateRequestPayload(body);
+    if (!validation.valid || !validation.sanitized) {
+      res.status(400).json({
+        error: Object.values(validation.errors)[0] || 'Please check the highlighted fields.',
+        errors: validation.errors,
+      });
+      return;
+    }
+
+    const id = `req_${crypto.randomBytes(6).toString('hex')}`;
+    const reference = generateRequestReference(
+      new Date(),
+      crypto.randomBytes(2).toString('hex').toUpperCase()
+    );
+
+    const record: CustomerRequestRecord = {
+      id,
+      reference,
+      ...validation.sanitized,
+      status: 'new',
+      emailStatus: 'queued_outbox',
+      created_at: new Date().toISOString(),
+    };
+
+    try {
+      addRequestRecord(record);
+
+      const emailStatus = await sendRequestEmails(record, getAppUrl(req));
+      updateRequestEmailStatus(id, emailStatus);
+
+      res.status(201).json({
+        ok: true,
+        id,
+        reference,
+        emailStatus,
+      });
+    } catch (err) {
+      console.error('Failed to process /api/request:', err);
+      res.status(500).json({
+        error: "That didn't send, but your message is still here. Please try again, or message us on WhatsApp.",
+      });
+    }
+  });
+
+  // GET /api/reviews — public approved + consented reviews ONLY (email stripped)
+  app.get('/api/reviews', (_req, res) => {
+    res.json({ reviews: listPublicApprovedReviews() });
+  });
+
+  // POST /api/reviews — submit new review (ALWAYS saved as status: 'pending')
+  app.post('/api/reviews', (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+
+    if (typeof body.website === 'string' && body.website.trim().length > 0) {
+      res.status(200).json({ ok: true, status: 'pending' });
+      return;
+    }
+
+    const ip = getClientIp(req);
+    if (!reviewLimiter.allow(ip)) {
+      res.status(429).json({
+        error: 'Too many submissions from this connection. Please try again later.',
+      });
+      return;
+    }
+
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const whatHelped = typeof body.whatHelped === 'string' ? body.whatHelped.trim() : '';
+    const whatCouldBeBetter =
+      typeof body.whatCouldBeBetter === 'string' ? body.whatCouldBeBetter.trim() : '';
+    const city = typeof body.city === 'string' ? body.city.trim().slice(0, 80) : undefined;
+    const roleOrCollege =
+      typeof body.roleOrCollege === 'string' ? body.roleOrCollege.trim().slice(0, 120) : undefined;
+    const consent = body.consent === true;
+    const photoPermission = body.photoPermission === true;
+    const orderRef =
+      typeof body.orderRef === 'string' ? body.orderRef.trim().slice(0, 80) : undefined;
+    const rawRating = Number(body.rating);
+    const rating =
+      Number.isFinite(rawRating) && rawRating >= 1 && rawRating <= 5
+        ? Math.round(rawRating)
+        : undefined;
+
+    if (!name || name.length > 80) {
+      res.status(400).json({ error: 'Please share your first name (for example, "Priya").' });
+      return;
+    }
+    if (!isValidEmail(email)) {
+      res.status(400).json({ error: 'We need a valid email so we can check with you before publishing. It is never shown publicly.' });
+      return;
+    }
+    if (whatHelped.length < 10 || whatHelped.length > 1500) {
+      res.status(400).json({ error: 'Please tell us a short sentence about what helped most.' });
+      return;
+    }
+    if (!consent) {
+      res.status(400).json({ error: 'Please tick the permission box so we may show your first name and words if approved.' });
+      return;
+    }
+
+    const quoteParts = [whatHelped];
+    if (whatCouldBeBetter) {
+      quoteParts.push(`Could be better: ${whatCouldBeBetter.slice(0, 800)}`);
+    }
+
+    const saved = addReviewRecord({
+      id: `rev_${crypto.randomBytes(6).toString('hex')}`,
+      status: 'pending',
+      name,
+      email,
+      city: city || undefined,
+      roleOrCollege: roleOrCollege || undefined,
+      rating,
+      quote: quoteParts.join(' '),
+      whatHelped,
+      whatCouldBeBetter: whatCouldBeBetter ? whatCouldBeBetter.slice(0, 800) : undefined,
+      type: orderRef ? 'verified_buyer' : 'early_reader',
+      date: new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }),
+      consent: true,
+      photoPermission,
+      orderRef: orderRef || undefined,
+      created_at: new Date().toISOString(),
+    });
+
+    res.status(201).json({
+      ok: true,
+      id: saved.id,
+      status: 'pending',
+    });
+  });
+
+  // Admin status: lets UI decide between login vs first-run claim setup
+  app.get('/api/admin/status', (_req, res) => {
+    const envPasscode = process.env.ADMIN_PASSCODE?.trim();
+    if (envPasscode) {
+      res.json({ configured: true, source: 'env' });
+      return;
+    }
+    const claimed = Boolean(getAdminCredential());
+    res.json({ configured: claimed, source: claimed ? 'claimed' : 'none' });
+  });
+
+  // One-time first-run setup when ADMIN_PASSCODE env var is unset
+  app.post('/api/admin/bootstrap', (req, res) => {
+    if (process.env.ADMIN_PASSCODE?.trim()) {
+      res.status(403).json({ error: 'Admin passcode is already set in server configuration.' });
+      return;
+    }
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+    if (passcode.length < 8 || passcode.length > 128) {
+      res.status(400).json({ error: 'Please choose a passcode of at least 8 characters.' });
+      return;
+    }
+    const saved = saveAdminCredentialOnce(passcode);
+    if (!saved) {
+      res.status(409).json({ error: 'Admin passcode has already been claimed. Please sign in.' });
+      return;
+    }
+    const token = issueSessionToken();
+    res.status(201).json({ ok: true, token });
+  });
+
+  app.post('/api/admin/login', (req, res) => {
+    const ip = getClientIp(req);
+    if (!loginLimiter.allow(ip)) {
+      res.status(429).json({ error: 'Too many sign-in attempts. Please wait a few minutes.' });
+      return;
+    }
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+    if (!passcode) {
+      res.status(400).json({ error: 'Please enter your admin passcode.' });
+      return;
+    }
+
+    const envPasscode = process.env.ADMIN_PASSCODE?.trim();
+    let valid = false;
+    if (envPasscode) {
+      valid = timingSafeStringMatch(passcode, envPasscode);
+    } else {
+      const cred = getAdminCredential();
+      if (cred) {
+        valid = verifyPasscodeHash(passcode, cred);
+      }
+    }
+
+    if (!valid) {
+      res.status(401).json({ error: 'That passcode did not match.' });
+      return;
+    }
+
+    const token = issueSessionToken();
+    res.json({ ok: true, token });
+  });
+
+  app.post('/api/admin/logout', (req, res) => {
+    const token = getValidBearerToken(req);
+    if (token) adminSessions.delete(token);
+    res.json({ ok: true });
+  });
+
+  // Protected admin endpoints
+  app.get('/api/admin/requests', requireAdmin, (_req, res) => {
+    res.json({
+      requests: listRequestRecords(),
+      outbox: listOutboxEmails(),
+      emailConfigured: Boolean(
+        process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim()
+      ),
+    });
+  });
+
+  app.patch('/api/admin/requests/:id', requireAdmin, (req, res) => {
+    const { status } = req.body || {};
+    if (!isValidRequestStatus(status)) {
+      res.status(400).json({ error: 'Invalid status value.' });
+      return;
+    }
+    const updated = updateRequestStatus(req.params.id, status);
+    if (!updated) {
+      res.status(404).json({ error: 'Request not found.' });
+      return;
+    }
+    res.json({ ok: true, request: updated });
+  });
+
+  app.get('/api/admin/reviews', requireAdmin, (_req, res) => {
+    res.json({ reviews: listAllReviews() });
+  });
+
+  app.patch('/api/admin/reviews/:id', requireAdmin, (req, res) => {
+    const status = req.body?.status;
+    if (status !== 'approved' && status !== 'pending') {
+      res.status(400).json({ error: 'Status must be approved or pending.' });
+      return;
+    }
+    const updated = updateReviewStatus(req.params.id, status);
+    if (!updated) {
+      res.status(404).json({ error: 'Review not found.' });
+      return;
+    }
+    res.json({ ok: true, review: updated });
+  });
+
+  app.delete('/api/admin/reviews/:id', requireAdmin, (req, res) => {
+    const ok = deleteReviewRecord(req.params.id);
+    if (!ok) {
+      res.status(404).json({ error: 'Review not found.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  // Unknown API route returns JSON 404
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API route not found.' });
+  });
+
+  if (IS_PROD) {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    if (fs.existsSync(distDir)) {
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
+  } else {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server listening on http://localhost:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});
