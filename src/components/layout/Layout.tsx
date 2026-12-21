@@ -268,14 +268,45 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   const lastScrollY = useRef(0);
   const shopMenuRef = useRef<HTMLDivElement | null>(null);
+  const shopCloseTimerRef = useRef<number | null>(null);
   const mobileCloseRef = useRef<HTMLButtonElement | null>(null);
   const prevPathRef = useRef(location.pathname);
+
+  const openShopMenu = () => {
+    if (shopCloseTimerRef.current !== null) {
+      window.clearTimeout(shopCloseTimerRef.current);
+      shopCloseTimerRef.current = null;
+    }
+    setShopOpen(true);
+  };
+
+  const scheduleCloseShopMenu = () => {
+    if (shopCloseTimerRef.current !== null) {
+      window.clearTimeout(shopCloseTimerRef.current);
+    }
+    shopCloseTimerRef.current = window.setTimeout(() => {
+      setShopOpen(false);
+      shopCloseTimerRef.current = null;
+    }, 140);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (shopCloseTimerRef.current !== null) {
+        window.clearTimeout(shopCloseTimerRef.current);
+      }
+    };
+  }, []);
 
   const waHref = getWhatsAppHref(SITE_CONFIG.whatsappNumber, SITE_CONFIG.whatsappPrefill);
   const showReviews = shouldShowReviewsLink();
 
   // Scroll restoration & hash jump
   useEffect(() => {
+    if (shopCloseTimerRef.current !== null) {
+      window.clearTimeout(shopCloseTimerRef.current);
+      shopCloseTimerRef.current = null;
+    }
     setShopOpen(false);
     setMobileMenuOpen(false);
 
@@ -400,13 +431,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <div
               ref={shopMenuRef}
               className="relative"
-              onMouseEnter={() => setShopOpen(true)}
-              onMouseLeave={() => setShopOpen(false)}
+              onMouseEnter={openShopMenu}
+              onMouseLeave={scheduleCloseShopMenu}
             >
               <button
                 type="button"
                 aria-expanded={shopOpen}
-                onClick={() => setShopOpen((o) => !o)}
+                onClick={() => (shopOpen ? setShopOpen(false) : openShopMenu())}
                 className={`relative inline-flex items-center gap-1 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
                   headerOverDark
                     ? 'text-emerald-50/90 hover:text-white'
@@ -438,34 +469,38 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 6 }}
                     transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                    className="absolute left-1/2 top-full mt-2 w-[360px] -translate-x-1/2 rounded-2xl border border-[#0F1F1A]/10 bg-white p-3 text-[#0F1F1A]"
-                    style={{ boxShadow: 'var(--shadow-soft)' }}
+                    className="absolute left-1/2 top-full w-[360px] -translate-x-1/2 pt-2"
                   >
-                    <div className="space-y-1">
-                      {COLLECTIONS.map((col) => (
-                        <Link
-                          key={col.slug}
-                          to={`/collections/${col.slug}`}
-                          className="group flex items-start justify-between rounded-xl px-3.5 py-2.5 transition-colors hover:bg-[#E8F5EE]/75"
-                        >
-                          <div>
-                            <p className="text-sm font-semibold text-[#0F1F1A]">{col.name}</p>
-                            <p className="mt-0.5 text-xs text-[#5B6B64]">{col.shortDescription}</p>
-                          </div>
-                          <ArrowRight
-                            className="mt-1 h-3.5 w-3.5 shrink-0 text-[#10905A] opacity-60 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100"
-                            aria-hidden="true"
-                          />
+                    <div
+                      className="rounded-2xl border border-[#0F1F1A]/10 bg-white p-3 text-[#0F1F1A]"
+                      style={{ boxShadow: 'var(--shadow-soft)' }}
+                    >
+                      <div className="space-y-1">
+                        {COLLECTIONS.map((col) => (
+                          <Link
+                            key={col.slug}
+                            to={`/collections/${col.slug}`}
+                            className="group flex items-start justify-between rounded-xl px-3.5 py-2.5 transition-colors hover:bg-[#E8F5EE]/75"
+                          >
+                            <div>
+                              <p className="text-sm font-semibold text-[#0F1F1A]">{col.name}</p>
+                              <p className="mt-0.5 text-xs text-[#5B6B64]">{col.shortDescription}</p>
+                            </div>
+                            <ArrowRight
+                              className="mt-1 h-3.5 w-3.5 shrink-0 text-[#10905A] opacity-60 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100"
+                              aria-hidden="true"
+                            />
+                          </Link>
+                        ))}
+                      </div>
+                      <div className="mt-2 flex items-center justify-between border-t border-[#0F1F1A]/8 px-3.5 pt-2.5 text-xs">
+                        <Link to="/collections/all" className="font-semibold text-[#0B3D2E] hover:text-[#10905A]">
+                          View all products
                         </Link>
-                      ))}
-                    </div>
-                    <div className="mt-2 flex items-center justify-between border-t border-[#0F1F1A]/8 px-3.5 pt-2.5 text-xs">
-                      <Link to="/collections/all" className="font-semibold text-[#0B3D2E] hover:text-[#10905A]">
-                        View all products
-                      </Link>
-                      <Link to="/pricing" className="text-[#5B6B64] hover:text-[#0F1F1A]">
-                        Pricing (INR)
-                      </Link>
+                        <Link to="/pricing" className="text-[#5B6B64] hover:text-[#0F1F1A]">
+                          Pricing (INR)
+                        </Link>
+                      </div>
                     </div>
                   </motion.div>
                 )}

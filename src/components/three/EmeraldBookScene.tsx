@@ -32,20 +32,27 @@ const _lookAtPos = new THREE.Vector3();
 const _currentLookAt = new THREE.Vector3();
 const _cardTarget = new THREE.Vector3();
 
-function createRoundedBoxGeometry(width: number, height: number, depth: number, radius: number) {
+function createRoundedBoxGeometry(
+  width: number,
+  height: number,
+  depth: number,
+  radius: number,
+  leftRadius = radius
+) {
   const shape = new THREE.Shape();
   const hw = width / 2;
   const hh = height / 2;
-  const r = Math.min(radius, hw, hh);
-  shape.moveTo(-hw + r, -hh);
-  shape.lineTo(hw - r, -hh);
-  shape.quadraticCurveTo(hw, -hh, hw, -hh + r);
-  shape.lineTo(hw, hh - r);
-  shape.quadraticCurveTo(hw, hh, hw - r, hh);
-  shape.lineTo(-hw + r, hh);
-  shape.quadraticCurveTo(-hw, hh, -hw, hh - r);
-  shape.lineTo(-hw, -hh + r);
-  shape.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+  const rr = Math.min(radius, hw, hh);
+  const rl = Math.min(leftRadius, hw, hh);
+  shape.moveTo(-hw + rl, -hh);
+  shape.lineTo(hw - rr, -hh);
+  shape.quadraticCurveTo(hw, -hh, hw, -hh + rr);
+  shape.lineTo(hw, hh - rr);
+  shape.quadraticCurveTo(hw, hh, hw - rr, hh);
+  shape.lineTo(-hw + rl, hh);
+  shape.quadraticCurveTo(-hw, hh, -hw, hh - rl);
+  shape.lineTo(-hw, -hh + rl);
+  shape.quadraticCurveTo(-hw, -hh, -hw + rl, -hh);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth,
@@ -192,10 +199,18 @@ export function EmeraldBookScene({
       metalness: 0.1,
     });
 
-    const spineMat = new THREE.MeshStandardMaterial({
+    const spineMat = new THREE.MeshPhysicalMaterial({
       map: spineTex,
-      roughness: 0.42,
-      metalness: 0.22,
+      roughness: 0.24,
+      metalness: 0.14,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.16,
+    });
+
+    const spineCapMat = new THREE.MeshStandardMaterial({
+      color: 0x093b2c,
+      roughness: 0.48,
+      metalness: 0.1,
     });
 
     const pageBlockMat = new THREE.MeshStandardMaterial({
@@ -236,41 +251,54 @@ export function EmeraldBookScene({
     const bookRoot = new THREE.Group();
     const bookW = 2.05;
     const bookH = 2.75;
-    const bookThick = 0.28;
+    const coverDepth = 0.06;
+    const bevel = 0.025;
+    const coverHalfThick = coverDepth / 2 + bevel; // 0.055
+    const coverCenterZ = 0.15; // symmetric front/back covers -> outer faces at ±0.205, inner at ±0.095
+    const outerHalfThick = coverCenterZ + coverHalfThick; // 0.205
+    const bookInnerSpan = (coverCenterZ - coverHalfThick) * 2; // 0.19
 
-    // 1. Back cover
-    const coverGeo = createRoundedBoxGeometry(bookW, bookH, 0.06, 0.12);
+    // 1. Back cover (square spine-side left edge, smoothly rounded outer right corners)
+    const coverGeo = createRoundedBoxGeometry(bookW, bookH, coverDepth, 0.11, 0.015);
     const backCover = new THREE.Mesh(coverGeo, backCoverMat);
-    backCover.position.set(0, 0, -bookThick / 2);
+    backCover.position.set(0, 0, -coverCenterZ);
     bookRoot.add(backCover);
 
-    // 2. Curved spine
-    const spineGeo = new THREE.CylinderGeometry(bookThick / 2 + 0.035, bookThick / 2 + 0.035, bookH + 0.04, 18, 1, false, Math.PI, Math.PI);
-    const spine = new THREE.Mesh(spineGeo, spineMat);
-    spine.position.set(-bookW / 2 - 0.01, 0, 0);
-    spine.rotation.y = Math.PI / 2;
+    // 2. Curved spine (rotation.y = 0 so arc bulges cleanly along -X, flush with both covers)
+    const spineGeo = new THREE.CylinderGeometry(
+      outerHalfThick,
+      outerHalfThick,
+      bookH + bevel * 2,
+      28,
+      1,
+      false,
+      Math.PI,
+      Math.PI
+    );
+    const spine = new THREE.Mesh(spineGeo, [spineMat, spineCapMat, spineCapMat]);
+    spine.position.set(-bookW / 2, 0, 0);
     bookRoot.add(spine);
 
-    // 3. Spine metallic bands (3 subtle accent ribs)
-    const bandGeo = new THREE.TorusGeometry(bookThick / 2 + 0.04, 0.012, 8, 20, Math.PI);
-    [-0.95, 0, 0.95].forEach((by) => {
+    // 3. Spine metallic bands (top and bottom only so spine title reads cleanly)
+    const bandGeo = new THREE.TorusGeometry(outerHalfThick + 0.004, 0.011, 12, 28, Math.PI);
+    [-1.02, 1.02].forEach((by) => {
       const band = new THREE.Mesh(bandGeo, metalTrimMat);
-      band.position.set(-bookW / 2 - 0.01, by, 0);
+      band.position.set(-bookW / 2, by, 0);
       band.rotation.z = Math.PI / 2;
       band.rotation.x = Math.PI / 2;
       bookRoot.add(band);
     });
 
-    // 4. Stacked ivory page block
-    const blockGeo = new THREE.BoxGeometry(bookW - 0.09, bookH - 0.12, bookThick - 0.04);
+    // 4. Stacked ivory page block (snugly tucked between inner cover faces)
+    const blockGeo = new THREE.BoxGeometry(bookW - 0.08, bookH - 0.09, bookInnerSpan - 0.004);
     const pageBlock = new THREE.Mesh(blockGeo, pageBlockMat);
-    pageBlock.position.set(0.02, 0, 0);
+    pageBlock.position.set(0.015, 0, 0);
     bookRoot.add(pageBlock);
 
     // 5. Right-side open sample page (visible when front cover opens)
     const rightSampleGeo = new THREE.PlaneGeometry(bookW - 0.16, bookH - 0.18);
     const rightSampleMesh = new THREE.Mesh(rightSampleGeo, samplePageMat);
-    rightSampleMesh.position.set(0.02, 0, bookThick / 2 - 0.015);
+    rightSampleMesh.position.set(0.02, 0, bookInnerSpan / 2 - 0.001);
     bookRoot.add(rightSampleMesh);
 
     // 6. Subtle bookmark ribbon peeking flush from bottom page block
@@ -283,7 +311,7 @@ export function EmeraldBookScene({
     ribbonShape.closePath();
     const ribbonGeo = new THREE.ShapeGeometry(ribbonShape);
     const ribbon = new THREE.Mesh(ribbonGeo, ribbonMat);
-    ribbon.position.set(0.32, -bookH / 2 - 0.04, 0.02);
+    ribbon.position.set(0.32, -bookH / 2 - 0.04, 0.01);
     bookRoot.add(ribbon);
 
     // 7. Fanning inner pages hinged at spine
@@ -293,16 +321,16 @@ export function EmeraldBookScene({
 
     for (let i = 0; i < 4; i++) {
       const pivot = new THREE.Group();
-      pivot.position.set(-bookW / 2 + 0.02, 0, bookThick / 2 - 0.01 + i * 0.004);
+      pivot.position.set(-bookW / 2 + 0.02, 0, bookInnerSpan / 2 - 0.018 + i * 0.004);
       const sheet = new THREE.Mesh(fanPageGeo, i === 3 ? samplePageMat : innerPageMat);
       pivot.add(sheet);
       bookRoot.add(pivot);
       pagePivotGroup.push(pivot);
     }
 
-    // 8. Hinged front cover assembly
+    // 8. Hinged front cover assembly (symmetric with back cover)
     const frontCoverPivot = new THREE.Group();
-    frontCoverPivot.position.set(-bookW / 2, 0, bookThick / 2 + 0.03);
+    frontCoverPivot.position.set(-bookW / 2, 0, coverCenterZ);
 
     const frontCoverShell = new THREE.Mesh(coverGeo, frontGlassMat);
     frontCoverShell.position.set(bookW / 2, 0, 0);
@@ -311,16 +339,16 @@ export function EmeraldBookScene({
     // Cover front art plate
     const artGeo = new THREE.PlaneGeometry(bookW - 0.08, bookH - 0.08);
     const artMesh = new THREE.Mesh(artGeo, coverArtMat);
-    artMesh.position.set(bookW / 2, 0, 0.058);
+    artMesh.position.set(bookW / 2, 0, coverHalfThick + 0.003);
     frontCoverPivot.add(artMesh);
 
-    // Brushed metallic corner guards (right outer corners)
-    const cornerGeo = new THREE.BoxGeometry(0.18, 0.045, 0.12);
+    // Brushed metallic edge guards (tucked neatly inside rounded right corners)
+    const cornerGeo = new THREE.BoxGeometry(0.16, 0.036, coverHalfThick * 2 + 0.004);
     const topRightTrim = new THREE.Mesh(cornerGeo, metalTrimMat);
-    topRightTrim.position.set(bookW - 0.06, bookH / 2 + 0.01, 0);
+    topRightTrim.position.set(bookW - 0.16, bookH / 2 + bevel - 0.01, 0);
     frontCoverPivot.add(topRightTrim);
     const bottomRightTrim = new THREE.Mesh(cornerGeo, metalTrimMat);
-    bottomRightTrim.position.set(bookW - 0.06, -bookH / 2 - 0.01, 0);
+    bottomRightTrim.position.set(bookW - 0.16, -bookH / 2 - bevel + 0.01, 0);
     frontCoverPivot.add(bottomRightTrim);
 
     bookRoot.add(frontCoverPivot);
@@ -725,6 +753,7 @@ export function EmeraldBookScene({
       frontGlassMat.dispose();
       coverArtMat.dispose();
       spineMat.dispose();
+      spineCapMat.dispose();
       pageBlockMat.dispose();
       innerPageMat.dispose();
       samplePageMat.dispose();

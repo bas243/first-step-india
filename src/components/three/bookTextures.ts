@@ -115,11 +115,6 @@ export function createSpineTexture(brandName: string, anisotropy: number): THREE
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 160, 1024);
 
-  // Embossed mint bands
-  ctx.fillStyle = 'rgba(52, 211, 153, 0.48)';
-  ctx.fillRect(22, 120, 116, 4);
-  ctx.fillRect(22, 900, 116, 4);
-
   ctx.save();
   ctx.translate(80, 512);
   ctx.rotate(-Math.PI / 2);

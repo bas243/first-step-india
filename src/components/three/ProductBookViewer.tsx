@@ -14,20 +14,27 @@ interface ProductBookViewerProps {
   className?: string;
 }
 
-function createRoundedBoxGeometry(width: number, height: number, depth: number, radius: number) {
+function createRoundedBoxGeometry(
+  width: number,
+  height: number,
+  depth: number,
+  radius: number,
+  leftRadius = radius
+) {
   const shape = new THREE.Shape();
   const hw = width / 2;
   const hh = height / 2;
-  const r = Math.min(radius, hw, hh);
-  shape.moveTo(-hw + r, -hh);
-  shape.lineTo(hw - r, -hh);
-  shape.quadraticCurveTo(hw, -hh, hw, -hh + r);
-  shape.lineTo(hw, hh - r);
-  shape.quadraticCurveTo(hw, hh, hw - r, hh);
-  shape.lineTo(-hw + r, hh);
-  shape.quadraticCurveTo(-hw, hh, -hw, hh - r);
-  shape.lineTo(-hw, -hh + r);
-  shape.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+  const rr = Math.min(radius, hw, hh);
+  const rl = Math.min(leftRadius, hw, hh);
+  shape.moveTo(-hw + rl, -hh);
+  shape.lineTo(hw - rr, -hh);
+  shape.quadraticCurveTo(hw, -hh, hw, -hh + rr);
+  shape.lineTo(hw, hh - rr);
+  shape.quadraticCurveTo(hw, hh, hw - rr, hh);
+  shape.lineTo(-hw + rl, hh);
+  shape.quadraticCurveTo(-hw, hh, -hw, hh - rl);
+  shape.lineTo(-hw, -hh + rl);
+  shape.quadraticCurveTo(-hw, -hh, -hw + rl, -hh);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth,
@@ -123,10 +130,17 @@ export function ProductBookViewer({ className = '' }: ProductBookViewerProps) {
       metalness: 0.12,
       clearcoat: 0.6,
     });
-    const spineMat = new THREE.MeshStandardMaterial({
+    const spineMat = new THREE.MeshPhysicalMaterial({
       map: spineTex,
-      roughness: 0.42,
-      metalness: 0.2,
+      roughness: 0.24,
+      metalness: 0.14,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.16,
+    });
+    const spineCapMat = new THREE.MeshStandardMaterial({
+      color: 0x093b2c,
+      roughness: 0.48,
+      metalness: 0.1,
     });
     const pagesMat = new THREE.MeshStandardMaterial({
       map: pageEdgeTex,
@@ -146,40 +160,53 @@ export function ProductBookViewer({ className = '' }: ProductBookViewerProps) {
     const book = new THREE.Group();
     const w = 2.05;
     const h = 2.75;
-    const t = 0.28;
+    const coverDepth = 0.06;
+    const bevel = 0.025;
+    const coverHalfThick = coverDepth / 2 + bevel; // 0.055
+    const coverCenterZ = 0.15; // symmetric covers -> outer faces at ±0.205, inner at ±0.095
+    const outerHalfThick = coverCenterZ + coverHalfThick; // 0.205
+    const bookInnerSpan = (coverCenterZ - coverHalfThick) * 2; // 0.19
 
-    const shellGeo = createRoundedBoxGeometry(w, h, 0.06, 0.12);
+    const shellGeo = createRoundedBoxGeometry(w, h, coverDepth, 0.11, 0.015);
     const frontCover = new THREE.Mesh(shellGeo, coverMat);
-    frontCover.position.set(0, 0, t / 2);
+    frontCover.position.set(0, 0, coverCenterZ);
     book.add(frontCover);
 
     const backCover = new THREE.Mesh(shellGeo, backArtMat);
-    backCover.position.set(0, 0, -t / 2);
+    backCover.position.set(0, 0, -coverCenterZ);
     book.add(backCover);
 
     const artGeo = new THREE.PlaneGeometry(w - 0.08, h - 0.08);
     const artMesh = new THREE.Mesh(artGeo, artMat);
-    artMesh.position.set(0, 0, t / 2 + 0.058);
+    artMesh.position.set(0, 0, outerHalfThick + 0.003);
     book.add(artMesh);
 
-    const spineGeo = new THREE.CylinderGeometry(t / 2 + 0.036, t / 2 + 0.036, h + 0.04, 18, 1, false, Math.PI, Math.PI);
-    const spine = new THREE.Mesh(spineGeo, spineMat);
-    spine.position.set(-w / 2 - 0.01, 0, 0);
-    spine.rotation.y = Math.PI / 2;
+    const spineGeo = new THREE.CylinderGeometry(
+      outerHalfThick,
+      outerHalfThick,
+      h + bevel * 2,
+      28,
+      1,
+      false,
+      Math.PI,
+      Math.PI
+    );
+    const spine = new THREE.Mesh(spineGeo, [spineMat, spineCapMat, spineCapMat]);
+    spine.position.set(-w / 2, 0, 0);
     book.add(spine);
 
-    const bandGeo = new THREE.TorusGeometry(t / 2 + 0.041, 0.012, 8, 20, Math.PI);
-    [-0.95, 0, 0.95].forEach((by) => {
+    const bandGeo = new THREE.TorusGeometry(outerHalfThick + 0.004, 0.011, 12, 28, Math.PI);
+    [-1.02, 1.02].forEach((by) => {
       const band = new THREE.Mesh(bandGeo, trimMat);
-      band.position.set(-w / 2 - 0.01, by, 0);
+      band.position.set(-w / 2, by, 0);
       band.rotation.z = Math.PI / 2;
       band.rotation.x = Math.PI / 2;
       book.add(band);
     });
 
-    const pagesGeo = new THREE.BoxGeometry(w - 0.09, h - 0.12, t - 0.04);
+    const pagesGeo = new THREE.BoxGeometry(w - 0.08, h - 0.09, bookInnerSpan - 0.004);
     const pages = new THREE.Mesh(pagesGeo, pagesMat);
-    pages.position.set(0.02, 0, 0);
+    pages.position.set(0.015, 0, 0);
     book.add(pages);
 
     const ribbonShape = new THREE.Shape();
@@ -194,13 +221,13 @@ export function ProductBookViewer({ className = '' }: ProductBookViewerProps) {
     ribbon.position.set(0.32, -h / 2 - 0.04, 0.01);
     book.add(ribbon);
 
-    // Subtle brushed corner guards
-    const cornerGeo = new THREE.BoxGeometry(0.18, 0.045, 0.12);
+    // Subtle brushed edge guards (tucked neatly inside rounded right corners)
+    const cornerGeo = new THREE.BoxGeometry(0.16, 0.036, coverHalfThick * 2 + 0.004);
     const trCorner = new THREE.Mesh(cornerGeo, trimMat);
-    trCorner.position.set(w / 2 - 0.06, h / 2 + 0.01, t / 2);
+    trCorner.position.set(w / 2 - 0.16, h / 2 + bevel - 0.01, coverCenterZ);
     book.add(trCorner);
     const brCorner = new THREE.Mesh(cornerGeo, trimMat);
-    brCorner.position.set(w / 2 - 0.06, -h / 2 - 0.01, t / 2);
+    brCorner.position.set(w / 2 - 0.16, -h / 2 - bevel + 0.01, coverCenterZ);
     book.add(brCorner);
 
     scene.add(book);
@@ -355,6 +382,7 @@ export function ProductBookViewer({ className = '' }: ProductBookViewerProps) {
       artMat.dispose();
       backArtMat.dispose();
       spineMat.dispose();
+      spineCapMat.dispose();
       pagesMat.dispose();
       trimMat.dispose();
       ribbonMat.dispose();
