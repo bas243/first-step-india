@@ -659,8 +659,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       {/* SHARED FOOTER (exact same container-shell alignment as header) */}
       <footer className="dark-grain bg-[#07291F] text-white/[0.72]" data-testid="site-footer">
-        <div className="container-shell pt-14 pb-2 lg:pt-16">
-          {/* ROW 1: Trust row — 4 equal columns separated by hairlines */}
+        <div className="container-shell pt-14 pb-0 lg:pt-16">
+          {/* TRUST ROW — 4 equal columns separated by hairlines (unchanged) */}
           <div className="grid grid-cols-1 border-y border-white/12 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-white/12">
             {[
               { icon: Download, label: 'Instant download' },
@@ -684,108 +684,71 @@ export function Layout({ children }: { children: React.ReactNode }) {
             ))}
           </div>
 
-          {/* ROW 2: Two-part grid (left: brand + stacked details; right: 4 equal left-aligned columns) */}
-          <div className="grid grid-cols-1 gap-y-12 pt-12 pb-0 lg:grid-cols-[minmax(0,244px)_1fr] xl:grid-cols-[1fr_2fr] lg:gap-x-16 lg:pt-14 items-start">
-            {/* Left part: logo, tagline (max 2 lines), 24px gap, stacked business details */}
-            <div className="text-left md:grid md:grid-cols-2 md:gap-x-10 md:items-start lg:block">
-              <div>
-                <Link to="/" aria-label={`${SITE_BRAND_LABEL} home`} className="inline-flex">
-                  <BrandWordmark dark />
-                </Link>
-                <p className="mt-3 max-w-[30ch] text-[15px] leading-[1.5] text-white/[0.72] line-clamp-2">
-                  {SITE_CONFIG.brandTagline}
-                </p>
+          {/* ROW 1: 12-column grid — Brand (cols 1-4) + 4 equal link columns (cols 5-12) */}
+          <div className="pt-12 lg:grid lg:grid-cols-12 lg:gap-x-8 xl:gap-x-12 lg:items-start lg:pt-14">
+            {/* Brand block (cols 1-4 on desktop; full width on tablet/mobile) */}
+            <div className="text-left lg:col-span-4">
+              <div className="flex flex-col items-start md:flex-row md:items-start md:justify-between md:gap-8 lg:block">
+                <div className="min-w-0">
+                  <Link
+                    to="/"
+                    aria-label={`${SITE_BRAND_LABEL} home`}
+                    className="flex h-6 w-fit items-center"
+                  >
+                    <BrandWordmark dark />
+                  </Link>
+                  <p className="mt-5 max-w-[30ch] text-[15px] leading-[1.5] text-white/[0.72] line-clamp-2">
+                    {SITE_CONFIG.brandTagline}
+                  </p>
+                </div>
 
-                {(SITE_CONFIG.socials.some((s) => Boolean(s.href)) || Boolean(waHref)) && (
-                  <div className="mt-4 flex flex-wrap items-center gap-1">
-                    {SITE_CONFIG.socials.filter((s) => Boolean(s.href)).map((social) => (
-                      <a
-                        key={social.label}
-                        href={social.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={social.label}
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-full text-white/[0.72] transition-colors hover:bg-white/10 hover:text-white"
-                      >
-                        <MessageCircle className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
-                      </a>
-                    ))}
-                    {waHref && (
-                      <a
-                        href={waHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label="WhatsApp support"
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-full text-white/[0.72] transition-colors hover:bg-white/10 hover:text-white"
-                      >
-                        <MessageCircle className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
-                      </a>
-                    )}
-                  </div>
+                {Boolean(SITE_CONFIG.whatsappNumber) && (
+                  <a
+                    href={`https://wa.me/${SITE_CONFIG.whatsappNumber}`}
+                    target="_blank"
+                    rel="noopener"
+                    aria-label="Chat with us on WhatsApp"
+                    className="mt-6 inline-flex h-[44px] w-full max-w-[320px] shrink-0 items-center justify-center gap-[10px] rounded-full border border-white/[0.32] px-4 text-[14px] font-medium leading-none text-white transition-colors hover:border-[#34D399] hover:bg-[rgba(16,144,90,0.12)] hover:text-[#34D399] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#10905A] md:mt-0 md:w-auto lg:mt-6"
+                  >
+                    <MessageCircle
+                      className="h-[18px] w-[18px] shrink-0"
+                      strokeWidth={1.6}
+                      aria-hidden="true"
+                    />
+                    <span>Chat on WhatsApp</span>
+                  </a>
                 )}
               </div>
 
-              <dl className="mt-6 space-y-4 text-left md:mt-0 lg:mt-6">
-                <div>
-                  <dt className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#34D399] leading-[1.2]">
-                    Registered business
-                  </dt>
-                  <dd className="mt-1 text-[14px] leading-[1.6] text-white/[0.72]">
-                    {SITE_CONFIG.business.registeredName},{' '}
-                    <span className="tabular-nums">{SITE_CONFIG.business.gstin}</span>
-                  </dd>
-                </div>
-
-                <div>
-                  <dt className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#34D399] leading-[1.2]">
-                    Office address
-                  </dt>
-                  <dd className="mt-1 text-[14px] leading-[1.6] text-white/[0.72]">
-                    {SITE_CONFIG.business.address}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#34D399] leading-[1.2]">
-                    Phone
-                  </dt>
-                  <dd className="mt-1 text-[14px] leading-[1.6]">
+              {SITE_CONFIG.socials.some((s) => Boolean(s.href)) && (
+                <div className="mt-3 flex flex-wrap items-center gap-1">
+                  {SITE_CONFIG.socials.filter((s) => Boolean(s.href)).map((social) => (
                     <a
-                      href={`tel:${SITE_CONFIG.business.phoneDisplay.replace(/[^\d+]/g, '')}`}
-                      className="inline-flex min-h-[44px] items-center text-white/[0.72] tabular-nums transition-colors hover:text-white hover:underline underline-offset-4 md:min-h-0"
+                      key={social.label}
+                      href={social.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={social.label}
+                      className="-ml-3 inline-flex h-11 w-11 items-center justify-center rounded-full text-white/[0.72] transition-colors hover:bg-white/10 hover:text-white"
                     >
-                      {SITE_CONFIG.business.phoneDisplay}
+                      <MessageCircle className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
                     </a>
-                  </dd>
+                  ))}
                 </div>
-
-                <div>
-                  <dt className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#34D399] leading-[1.2]">
-                    Email
-                  </dt>
-                  <dd className="mt-1 text-[14px] leading-[1.6]">
-                    <a
-                      href={`mailto:${SITE_CONFIG.business.email}`}
-                      className="inline-flex min-h-[44px] items-center text-white/[0.72] transition-colors hover:text-white hover:underline underline-offset-4 md:min-h-0"
-                    >
-                      {SITE_CONFIG.business.email}
-                    </a>
-                  </dd>
-                </div>
-              </dl>
+              )}
             </div>
 
-            {/* Right part: 4 equal left-aligned link columns, top-aligned to logo line */}
+            {/* 4 equal link columns (cols 5-12 on desktop; 4 cols on tablet; 2 cols on mobile) */}
             <nav
               aria-label="Footer navigation"
-              className="grid grid-cols-2 gap-x-6 gap-y-10 text-left md:grid-cols-4 md:gap-x-5 lg:gap-x-3 xl:gap-x-6 items-start"
+              className="mt-10 grid grid-cols-2 gap-x-6 gap-y-10 text-left md:grid-cols-4 md:gap-x-8 lg:col-span-8 lg:mt-0 lg:gap-x-8 xl:gap-x-12 items-start"
             >
-              {/* Column 1: Shop */}
+              {/* Column 1: Shop (cols 5-6) */}
               <div className="min-w-0">
-                <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#34D399] leading-[1.2]">
+                <h2 className="flex h-6 items-center text-[11px] font-semibold uppercase tracking-[0.08em] text-[#34D399] leading-none">
                   Shop
                 </h2>
-                <ul className="mt-5 space-y-0 md:space-y-[10px]">
+                <ul className="mt-5 flex flex-col gap-0 md:gap-[10px]">
                   {[
                     { label: 'All collections', to: '/collections' },
                     { label: 'All products', to: '/collections/all' },
@@ -793,11 +756,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     { label: 'Resume and CV', to: '/collections/resume-and-cv' },
                     { label: 'Career Roadmaps', to: '/collections/career-roadmaps' },
                     { label: 'Bundles', to: '/collections/bundles' },
+                    { label: 'Pricing', to: '/pricing' },
                   ].map((item) => (
-                    <li key={item.to}>
+                    <li key={item.to} className="leading-[1.5]">
                       <Link
                         to={item.to}
-                        className="footer-link min-h-[44px] whitespace-nowrap md:min-h-0"
+                        className="footer-link min-h-[44px] md:min-h-0"
                       >
                         {item.label}
                       </Link>
@@ -806,24 +770,22 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 </ul>
               </div>
 
-              {/* Column 2: Help */}
+              {/* Column 2: Help (cols 7-8) */}
               <div className="min-w-0">
-                <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#34D399] leading-[1.2]">
+                <h2 className="flex h-6 items-center text-[11px] font-semibold uppercase tracking-[0.08em] text-[#34D399] leading-none">
                   Help
                 </h2>
-                <ul className="mt-5 space-y-0 md:space-y-[10px]">
+                <ul className="mt-5 flex flex-col gap-0 md:gap-[10px]">
                   {[
                     { label: 'FAQ', to: '/faq' },
                     { label: 'Contact', to: '/contact' },
                     { label: 'How it works', to: '/how-it-works' },
                     { label: 'Free sample', to: '/free-sample' },
-                    { label: 'Pricing', to: '/pricing' },
-                    { label: 'Make a request', to: '/request' },
                   ].map((item) => (
-                    <li key={item.to}>
+                    <li key={item.to} className="leading-[1.5]">
                       <Link
                         to={item.to}
-                        className="footer-link min-h-[44px] whitespace-nowrap md:min-h-0"
+                        className="footer-link min-h-[44px] md:min-h-0"
                       >
                         {item.label}
                       </Link>
@@ -832,47 +794,55 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 </ul>
               </div>
 
-              {/* Column 3: Company */}
+              {/* Column 3: Company (cols 9-10) */}
               <div className="min-w-0">
-                <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#34D399] leading-[1.2]">
+                <h2 className="flex h-6 items-center text-[11px] font-semibold uppercase tracking-[0.08em] text-[#34D399] leading-none">
                   Company
                 </h2>
-                <ul className="mt-5 space-y-0 md:space-y-[10px]">
-                  <li>
+                <ul className="mt-5 flex flex-col gap-0 md:gap-[10px]">
+                  <li className="leading-[1.5]">
                     <Link
                       to="/about"
-                      className="footer-link min-h-[44px] whitespace-nowrap md:min-h-0"
+                      className="footer-link min-h-[44px] md:min-h-0"
                     >
                       About
                     </Link>
                   </li>
-                  <li>
+                  <li className="leading-[1.5]">
                     <Link
                       to="/about#vision"
-                      className="footer-link min-h-[44px] whitespace-nowrap md:min-h-0"
+                      className="footer-link min-h-[44px] md:min-h-0"
                     >
                       Our vision
                     </Link>
                   </li>
                   {showReviews && (
-                    <li>
+                    <li className="leading-[1.5]">
                       <Link
                         to="/reviews"
-                        className="footer-link min-h-[44px] whitespace-nowrap md:min-h-0"
+                        className="footer-link min-h-[44px] md:min-h-0"
                       >
                         Reviews
                       </Link>
                     </li>
                   )}
+                  <li className="leading-[1.5]">
+                    <Link
+                      to="/request"
+                      className="footer-link min-h-[44px] md:min-h-0"
+                    >
+                      Make a request
+                    </Link>
+                  </li>
                 </ul>
               </div>
 
-              {/* Column 4: Legal */}
+              {/* Column 4: Legal (cols 11-12) */}
               <div className="min-w-0">
-                <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#34D399] leading-[1.2]">
+                <h2 className="flex h-6 items-center text-[11px] font-semibold uppercase tracking-[0.08em] text-[#34D399] leading-none">
                   Legal
                 </h2>
-                <ul className="mt-5 space-y-0 md:space-y-[10px]">
+                <ul className="mt-5 flex flex-col gap-0 md:gap-[10px]">
                   {[
                     { label: 'All policies', to: '/policies' },
                     { label: 'Terms', to: '/policies/terms' },
@@ -883,10 +853,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     { label: 'Licence', to: '/policies/license' },
                     { label: 'Disclaimer', to: '/policies/disclaimer' },
                   ].map((item) => (
-                    <li key={item.to}>
+                    <li key={item.to} className="leading-[1.5]">
                       <Link
                         to={item.to}
-                        className="footer-link min-h-[44px] whitespace-nowrap md:min-h-0"
+                        className="footer-link min-h-[44px] md:min-h-0"
                       >
                         {item.label}
                       </Link>
@@ -897,29 +867,90 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </nav>
           </div>
 
-          {/* GIANT EDGE-TO-EDGE SVG WORDMARK (permanent core footer element) */}
+          {/* ROW 2: Hairline + 40px space — Payments note (cols 1-4) + 4 business details aligned under link columns (cols 5-12) */}
+          <div className="mt-12 flex flex-col border-t border-white/12 pt-10 lg:grid lg:grid-cols-12 lg:gap-x-8 xl:gap-x-12 lg:items-start">
+            {/* Business details: directly under Shop/Help/Company/Legal on desktop, 2x2 on tablet, stacked 16px on mobile */}
+            <dl className="order-1 grid grid-cols-1 gap-y-4 text-left md:grid-cols-2 md:gap-x-8 md:gap-y-6 lg:order-2 lg:col-span-8 lg:grid-cols-4 lg:gap-x-8 xl:gap-x-12 items-start">
+              <div className="min-w-0">
+                <dt className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#34D399] leading-[1.2] lg:whitespace-nowrap">
+                  Registered business
+                </dt>
+                <dd className="mt-1.5 text-[14px] leading-[1.6] text-white/[0.72]">
+                  {SITE_CONFIG.business.registeredName},{' '}
+                  <span className="tabular-nums">{SITE_CONFIG.business.gstin}</span>
+                </dd>
+              </div>
+
+              <div className="min-w-0">
+                <dt className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#34D399] leading-[1.2] lg:whitespace-nowrap">
+                  Office address
+                </dt>
+                <dd className="mt-1.5 text-[14px] leading-[1.6] text-white/[0.72]">
+                  {SITE_CONFIG.business.address}
+                </dd>
+              </div>
+
+              <div className="min-w-0">
+                <dt className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#34D399] leading-[1.2] lg:whitespace-nowrap">
+                  Phone
+                </dt>
+                <dd className="mt-1.5 text-[14px] leading-[1.6] text-white/[0.72]">
+                  <a
+                    href={`tel:${SITE_CONFIG.business.phoneDisplay.replace(/[^\d+]/g, '')}`}
+                    className="footer-link !text-[14px] !leading-[1.6] min-h-[44px] tabular-nums md:min-h-0"
+                  >
+                    {SITE_CONFIG.business.phoneDisplay}
+                  </a>
+                </dd>
+              </div>
+
+              <div className="min-w-0">
+                <dt className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#34D399] leading-[1.2] lg:whitespace-nowrap">
+                  Email
+                </dt>
+                <dd className="mt-1.5 text-[14px] leading-[1.6] text-white/[0.72]">
+                  <a
+                    href={`mailto:${SITE_CONFIG.business.email}`}
+                    className="footer-link !text-[14px] !leading-[1.6] min-h-[44px] md:min-h-0"
+                  >
+                    <span>
+                      {SITE_CONFIG.business.email.includes('@') ? (
+                        <>
+                          {SITE_CONFIG.business.email.split('@')[0]}@<wbr />
+                          {SITE_CONFIG.business.email.split('@').slice(1).join('@')}
+                        </>
+                      ) : (
+                        SITE_CONFIG.business.email
+                      )}
+                    </span>
+                  </a>
+                </dd>
+              </div>
+            </dl>
+
+            {/* Payments note: cols 1-4 left-aligned with logo edge on desktop, below business details on tablet/mobile */}
+            <p className="order-2 mt-6 text-left text-[13px] leading-[1.6] text-white/[0.72] lg:order-1 lg:col-span-4 lg:mt-0">
+              Payments by UPI, cards and net banking via {SITE_CONFIG.paymentGatewayName}.
+            </p>
+          </div>
+
+          {/* GIANT EDGE-TO-EDGE SVG WORDMARK (permanent core footer element — unchanged) */}
           <FooterWordmarkSvg label={SITE_BRAND_LABEL} prefersReduced={prefersReduced} />
 
-          {/* ROW 3: Bottom bar — single shared baseline on tablet/desktop, stacked on mobile */}
-          <div className="flex flex-col gap-4 py-6 md:flex-row md:items-center md:justify-between">
+          {/* BOTTOM BAR — 24px above, 32px footer bottom padding, stacked on mobile */}
+          <div className="flex flex-col items-start gap-4 pt-6 pb-8 md:flex-row md:items-center md:justify-between">
             <p className="shrink-0 text-[14px] leading-[1.5] text-white/[0.72]">
               © {new Date().getFullYear()} {SITE_BRAND_LABEL}
             </p>
 
-            <div className="flex items-center justify-between gap-4 md:justify-end">
-              <p className="text-[13px] leading-[1.5] text-white/[0.72] md:text-right">
-                Payments by UPI, cards and net banking via {SITE_CONFIG.paymentGatewayName}.
-              </p>
-
-              <button
-                type="button"
-                aria-label="Back to top"
-                onClick={() => window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' })}
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/20 text-white/[0.72] transition-colors hover:border-[#34D399] hover:bg-white/5 hover:text-white md:h-10 md:w-10"
-              >
-                <ArrowUp className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
+            <button
+              type="button"
+              aria-label="Back to top"
+              onClick={() => window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' })}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/20 text-white/[0.72] transition-colors hover:border-[#34D399] hover:bg-white/5 hover:text-white md:h-10 md:w-10"
+            >
+              <ArrowUp className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
         </div>
       </footer>
