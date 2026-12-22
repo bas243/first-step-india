@@ -10,16 +10,17 @@ import {
   verifyRazorpayWebhookSignature,
   verifySignedDownloadToken,
 } from './payments.ts';
+import { SITE_CONFIG } from '../src/config/site.ts';
 
 test('getServerCatalogItem returns server-side prices and rejects unknown products', () => {
   const book = getServerCatalogItem('fresher-interview-question-bank');
   assert.ok(book);
-  assert.equal(book.amountInr, 199);
+  assert.equal(book.amountInr, SITE_CONFIG.flagshipPriceInr);
   assert.equal(book.downloadEnvKey, 'INTERVIEW_BOOK_DOWNLOAD_URL');
 
   const ats = getServerCatalogItem('ats-resume-template-guide');
   assert.ok(ats);
-  assert.equal(ats.amountInr, 199);
+  assert.equal(ats.amountInr, SITE_CONFIG.atsResumePriceInr);
   assert.equal(ats.downloadEnvKey, 'ATS_RESUME_DOWNLOAD_URL');
 
   assert.equal(getServerCatalogItem('fake-product'), null);

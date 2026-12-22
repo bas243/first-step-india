@@ -15,9 +15,9 @@ export const SITE_CONFIG = {
 
   /** Checkout & Digital Delivery */
   currency: 'INR',
-  flagshipPriceInr: 199,
+  flagshipPriceInr: 1,
   /** Update with your chosen price in INR for the ATS Resume Template Pack. */
-  atsResumePriceInr: 199,
+  atsResumePriceInr: 1,
   /** Set ONLY if it is a genuine previous selling price. Leave null to omit strike-through. */
   flagshipOriginalPriceInr: null as number | null,
   /** Display note for pricing page and checkout. */
