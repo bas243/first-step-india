@@ -104,7 +104,8 @@ export function trackPageView(): void {
 
 export function trackEvent(
   eventName: AnalyticsEventName,
-  params: Record<string, string | number | boolean> = {}
+  params: Record<string, string | number | boolean> = {},
+  options?: { eventID?: string }
 ): void {
   if (typeof window === 'undefined' || isOptedOut()) return;
 
@@ -115,23 +116,32 @@ export function trackEvent(
   }
 
   if (isMetaPixelConfigured(metaPixelId) && typeof window.fbq === 'function') {
+    const metaOpts = options?.eventID ? { eventID: options.eventID } : undefined;
+    const fire = (method: 'track' | 'trackCustom', name: string, payload: Record<string, unknown>) => {
+      if (metaOpts) {
+        window.fbq!(method, name, payload, metaOpts);
+      } else {
+        window.fbq!(method, name, payload);
+      }
+    };
+
     if (eventName === 'purchase') {
       const value = Number(params.value_inr ?? SITE_CONFIG.flagshipPriceInr);
-      window.fbq('track', 'Purchase', {
+      fire('track', 'Purchase', {
         currency: SITE_CONFIG.currency,
         value: Number.isFinite(value) ? value : SITE_CONFIG.flagshipPriceInr,
         ...params,
       });
     } else if (eventName === 'begin_checkout') {
       const value = Number(params.price_inr ?? SITE_CONFIG.flagshipPriceInr);
-      window.fbq('track', 'InitiateCheckout', {
+      fire('track', 'InitiateCheckout', {
         currency: SITE_CONFIG.currency,
         value: Number.isFinite(value) ? value : SITE_CONFIG.flagshipPriceInr,
         ...params,
       });
     } else if (eventName === 'view_item') {
       const value = Number(params.price_inr ?? SITE_CONFIG.flagshipPriceInr);
-      window.fbq('track', 'ViewContent', {
+      fire('track', 'ViewContent', {
         currency: SITE_CONFIG.currency,
         value: Number.isFinite(value) ? value : SITE_CONFIG.flagshipPriceInr,
         content_ids: params.item_id ? [String(params.item_id)] : undefined,
@@ -139,11 +149,11 @@ export function trackEvent(
         ...params,
       });
     } else if (eventName === 'free_sample_signup') {
-      window.fbq('track', 'Lead', params);
+      fire('track', 'Lead', params);
     } else if (eventName === 'contact_submit') {
-      window.fbq('track', 'Contact', params);
+      fire('track', 'Contact', params);
     } else {
-      window.fbq('trackCustom', eventName, params);
+      fire('trackCustom', eventName, params);
     }
   }
 }

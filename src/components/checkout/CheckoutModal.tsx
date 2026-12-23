@@ -66,7 +66,6 @@ export function CheckoutModal({ open, productId, onClose }: CheckoutModalProps) 
     }
 
     setSubmitting(true);
-    trackEvent('begin_checkout', { item_id: product.id, price_inr: priceInr });
 
     try {
       const [scriptLoaded, orderRes] = await Promise.all([
@@ -92,6 +91,12 @@ export function CheckoutModal({ open, productId, onClose }: CheckoutModalProps) 
         setSubmitting(false);
         return;
       }
+
+      trackEvent(
+        'begin_checkout',
+        { item_id: product.id, price_inr: priceInr },
+        orderJson.metaEventId ? { eventID: orderJson.metaEventId } : undefined
+      );
 
       if (!scriptLoaded || !window.Razorpay) {
         setError('Payment window could not load. Please check your internet connection and try again.');
@@ -159,6 +164,7 @@ export function CheckoutModal({ open, productId, onClose }: CheckoutModalProps) 
                   downloadPath: verifyData.downloadPath!,
                   downloadReady: Boolean(verifyData.downloadReady),
                   emailStatus: verifyData.emailStatus || 'queued_outbox',
+                  metaEventId: verifyData.metaEventId,
                 } satisfies VerifiedOrderState,
               },
             });

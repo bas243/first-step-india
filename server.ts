@@ -47,6 +47,7 @@ import {
   verifyRazorpayWebhookSignature,
   verifySignedDownloadToken,
 } from './server/payments.ts';
+import { extractMetaCookies, sendMetaCapiEvent } from './server/metaCapi.ts';
 import { SITE_CONFIG } from './src/config/site.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -157,7 +158,21 @@ async function startServer() {
             if (marked && marked.newlyPaid) {
               const token = createSignedDownloadToken(marked.order.id, marked.order.productId);
               const downloadUrl = `${getAppUrl(req).replace(/\/+$/, '')}/api/downloads/${token}`;
-              const emailStatus = await sendOrderDeliveryEmails(marked.order, downloadUrl);
+              const [emailStatus] = await Promise.all([
+                sendOrderDeliveryEmails(marked.order, downloadUrl),
+                sendMetaCapiEvent({
+                  eventName: 'Purchase',
+                  eventId: `purchase_${marked.order.reference}`,
+                  eventSourceUrl: `${getAppUrl(req).replace(/\/+$/, '')}/checkout/success`,
+                  email: marked.order.customerEmail,
+                  phone: marked.order.customerPhone,
+                  firstName: marked.order.customerName,
+                  valueInr: marked.order.amountInr,
+                  productId: marked.order.productId,
+                  productTitle: marked.order.productTitle,
+                  orderReference: marked.order.reference,
+                }),
+              ]);
               updateOrderEmailStatus(marked.order.id, emailStatus);
             }
           }
@@ -271,6 +286,24 @@ async function startServer() {
           email: customerEmail,
           contact: rawPhone || undefined,
         },
+        metaEventId: `init_${reference}`,
+      });
+      const metaCookies = extractMetaCookies(req.headers.cookie);
+      void sendMetaCapiEvent({
+        eventName: 'InitiateCheckout',
+        eventId: `init_${reference}`,
+        eventSourceUrl: `${getAppUrl(req).replace(/\/+$/, '')}/products/${item.slug}`,
+        email: customerEmail,
+        phone: rawPhone || undefined,
+        firstName: customerName,
+        clientIp: ip,
+        clientUserAgent: req.headers['user-agent'],
+        fbp: metaCookies.fbp,
+        fbc: metaCookies.fbc,
+        valueInr: item.amountInr,
+        productId: item.id,
+        productTitle: item.title,
+        orderReference: reference,
       });
     } catch (err) {
       console.error('Failed to create Razorpay order:', err);
@@ -313,9 +346,36 @@ async function startServer() {
     const downloadPath = `/api/downloads/${token}`;
 
     let emailStatus = order.deliveryEmailStatus;
+    const metaEventId = `purchase_${order.reference}`;
     if (newlyPaid || emailStatus === 'pending') {
       const fullDownloadUrl = `${getAppUrl(req).replace(/\/+$/, '')}${downloadPath}`;
-      emailStatus = await sendOrderDeliveryEmails(order, fullDownloadUrl);
+      const metaCookies = extractMetaCookies(req.headers.cookie);
+      const tasks: Promise<unknown>[] = [
+        sendOrderDeliveryEmails(order, fullDownloadUrl).then((s) => {
+          emailStatus = s;
+        }),
+      ];
+      if (newlyPaid) {
+        tasks.push(
+          sendMetaCapiEvent({
+            eventName: 'Purchase',
+            eventId: metaEventId,
+            eventSourceUrl: `${getAppUrl(req).replace(/\/+$/, '')}/checkout/success`,
+            email: order.customerEmail,
+            phone: order.customerPhone,
+            firstName: order.customerName,
+            clientIp: getClientIp(req),
+            clientUserAgent: req.headers['user-agent'],
+            fbp: metaCookies.fbp,
+            fbc: metaCookies.fbc,
+            valueInr: order.amountInr,
+            productId: order.productId,
+            productTitle: order.productTitle,
+            orderReference: order.reference,
+          })
+        );
+      }
+      await Promise.all(tasks);
       updateOrderEmailStatus(order.id, emailStatus);
     }
 
@@ -331,6 +391,7 @@ async function startServer() {
       downloadPath,
       downloadReady: Boolean(getSafeDownloadTargetUrl(order.productId)),
       emailStatus,
+      metaEventId,
     });
   });
 

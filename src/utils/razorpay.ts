@@ -9,6 +9,7 @@ export interface VerifiedOrderState {
   downloadPath: string;
   downloadReady: boolean;
   emailStatus: 'pending' | 'sent' | 'queued_outbox' | 'failed';
+  metaEventId?: string;
 }
 
 export interface CreateOrderResponse {
@@ -21,6 +22,7 @@ export interface CreateOrderResponse {
   productTitle: string;
   productDescription: string;
   amountInr: number;
+  metaEventId?: string;
   prefill: {
     name: string;
     email: string;

@@ -37,10 +37,16 @@ export function CheckoutSuccessPage() {
   useEffect(() => {
     if (!trackedRef.current) {
       trackedRef.current = true;
-      trackEvent('purchase', {
-        item_id: verifiedOrder?.productId || 'fresher-interview-question-bank',
-        value_inr: verifiedOrder?.amountInr || SITE_CONFIG.flagshipPriceInr,
-      });
+      trackEvent(
+        'purchase',
+        {
+          item_id: verifiedOrder?.productId || 'fresher-interview-question-bank',
+          value_inr: verifiedOrder?.amountInr || SITE_CONFIG.flagshipPriceInr,
+        },
+        verifiedOrder?.orderRef
+          ? { eventID: verifiedOrder.metaEventId || `purchase_${verifiedOrder.orderRef}` }
+          : undefined
+      );
     }
   }, [verifiedOrder]);
 
