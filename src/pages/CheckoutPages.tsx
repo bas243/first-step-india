@@ -66,11 +66,19 @@ export function CheckoutSuccessPage() {
           </h1>
           <p className="mx-auto mt-3 max-w-[46ch] text-sm leading-relaxed text-[#5B6B64]">
             {verifiedOrder ? (
-              <>
-                A backup copy is also sent to{' '}
-                <strong className="text-[#0F1F1A]">{verifiedOrder.customerEmail}</strong>{' '}
-                within {SITE_CONFIG.refundTimeline.emailDeliveryMinutes} minutes (please check Spam or Promotions if you do not see it).
-              </>
+              verifiedOrder.emailStatus === 'sent' ? (
+                <>
+                  A backup copy has been emailed to{' '}
+                  <strong className="text-[#0F1F1A]">{verifiedOrder.customerEmail}</strong>{' '}
+                  (please check Spam or Promotions if you do not see it within {SITE_CONFIG.refundTimeline.emailDeliveryMinutes} minutes).
+                </>
+              ) : (
+                <>
+                  Please download and save your guide right below. Our automatic backup email to{' '}
+                  <strong className="text-[#0F1F1A]">{verifiedOrder.customerEmail}</strong>{' '}
+                  could not be delivered right now — keep your order reference below or message us on WhatsApp if you ever need a fresh copy.
+                </>
+              )
             ) : (
               <>
                 Tap below to download your preview copy, or open the verified download link sent to your email within{' '}

@@ -162,7 +162,7 @@ export function verifySignedDownloadToken(token: string): DownloadTokenPayload |
 export function getSafeDownloadTargetUrl(productId: string): string | null {
   const item = getServerCatalogItem(productId);
   if (!item) return null;
-  const raw = process.env[item.downloadEnvKey]?.trim();
+  const raw = process.env[item.downloadEnvKey]?.trim().replace(/^["']|["']$/g, '').trim();
   if (!raw) return null;
   try {
     const parsed = new URL(raw);

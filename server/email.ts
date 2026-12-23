@@ -44,6 +44,14 @@ async function dispatchEmail(payload: {
   const from = process.env.EMAIL_FROM?.trim();
 
   if (!apiKey || !from || !payload.to || payload.to.includes('[')) {
+    const missing = [
+      !apiKey ? 'RESEND_API_KEY' : null,
+      !from ? 'EMAIL_FROM' : null,
+      !payload.to || payload.to.includes('[') ? 'recipient email' : null,
+    ].filter(Boolean);
+    console.warn(
+      `[email] Queued ${payload.kind} (${payload.reference}) in outbox — missing: ${missing.join(', ')}`
+    );
     addOutboxEmail({
       id: `mail-${crypto.randomBytes(6).toString('hex')}`,
       to: payload.to || '(owner email not configured)',
@@ -53,6 +61,7 @@ async function dispatchEmail(payload: {
       kind: payload.kind,
       reference: payload.reference,
       mode: 'queued_outbox',
+      error: `Not sent — missing: ${missing.join(', ')}`,
       created_at: new Date().toISOString(),
     });
     return 'queued_outbox';
@@ -77,6 +86,10 @@ async function dispatchEmail(payload: {
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
+      const errMsg = `HTTP ${res.status}: ${errText.slice(0, 220)}`;
+      console.error(
+        `[email] Failed to send ${payload.kind} (${payload.reference}) to ${payload.to} from "${from}": ${errMsg}`
+      );
       addOutboxEmail({
         id: `mail-${crypto.randomBytes(6).toString('hex')}`,
         to: payload.to,
@@ -86,12 +99,13 @@ async function dispatchEmail(payload: {
         kind: payload.kind,
         reference: payload.reference,
         mode: 'failed',
-        error: `HTTP ${res.status}: ${errText.slice(0, 180)}`,
+        error: errMsg,
         created_at: new Date().toISOString(),
       });
       return 'failed';
     }
 
+    console.info(`[email] Sent ${payload.kind} (${payload.reference}) to ${payload.to}`);
     addOutboxEmail({
       id: `mail-${crypto.randomBytes(6).toString('hex')}`,
       to: payload.to,
@@ -105,6 +119,10 @@ async function dispatchEmail(payload: {
     });
     return 'sent';
   } catch (err) {
+    const errMsg = err instanceof Error ? err.message : 'Network error';
+    console.error(
+      `[email] Network error sending ${payload.kind} (${payload.reference}) to ${payload.to}: ${errMsg}`
+    );
     addOutboxEmail({
       id: `mail-${crypto.randomBytes(6).toString('hex')}`,
       to: payload.to,
@@ -114,7 +132,7 @@ async function dispatchEmail(payload: {
       kind: payload.kind,
       reference: payload.reference,
       mode: 'failed',
-      error: err instanceof Error ? err.message : 'Network error',
+      error: errMsg,
       created_at: new Date().toISOString(),
     });
     return 'failed';
@@ -285,7 +303,7 @@ export async function sendOrderDeliveryEmails(
     </div>
   `;
 
-  const [r1, r2] = await Promise.all([
+  const [buyerStatus, ownerStatus] = await Promise.all([
     dispatchEmail({
       to: order.customerEmail,
       replyTo: supportEmail.includes('[') ? undefined : supportEmail,
@@ -306,7 +324,8 @@ export async function sendOrderDeliveryEmails(
     }),
   ]);
 
-  if (r1 === 'sent' && r2 === 'sent') return 'sent';
-  if (r1 === 'failed' || r2 === 'failed') return 'failed';
-  return 'queued_outbox';
+  if (ownerStatus !== 'sent' && buyerStatus === 'sent') {
+    console.warn(`[email] Buyer delivery sent for ${order.reference}, owner copy status: ${ownerStatus}`);
+  }
+  return buyerStatus;
 }

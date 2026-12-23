@@ -104,8 +104,16 @@ function getClientIp(req: express.Request): string {
 function getAppUrl(req: express.Request): string {
   const configured = process.env.APP_URL?.trim();
   if (configured && configured.startsWith('http')) return configured;
-  const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'http';
-  const host = (req.headers['x-forwarded-host'] as string) || req.headers.host || `localhost:${PORT}`;
+  const rawProto = req.headers['x-forwarded-proto'];
+  const proto =
+    typeof rawProto === 'string' && rawProto.length > 0
+      ? rawProto.split(',')[0].trim()
+      : req.protocol || 'http';
+  const rawHost = req.headers['x-forwarded-host'];
+  const host =
+    typeof rawHost === 'string' && rawHost.length > 0
+      ? rawHost.split(',')[0].trim()
+      : req.headers.host || `localhost:${PORT}`;
   return `${proto}://${host}`;
 }
 

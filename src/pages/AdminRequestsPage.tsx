@@ -35,6 +35,23 @@ interface OutboxRow {
   created_at: string;
 }
 
+interface OrderRow {
+  id: string;
+  reference: string;
+  productTitle: string;
+  amountInr: number;
+  customerName: string;
+  customerEmail: string;
+  customerPhone?: string;
+  razorpayOrderId: string;
+  razorpayPaymentId?: string;
+  status: 'created' | 'paid' | 'failed';
+  downloadCount: number;
+  deliveryEmailStatus: string;
+  created_at: string;
+  paid_at?: string;
+}
+
 export function AdminRequestsPage() {
   const [statusLoading, setStatusLoading] = useState(true);
   const [configured, setConfigured] = useState(true);
@@ -44,7 +61,8 @@ export function AdminRequestsPage() {
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
 
-  const [tab, setTab] = useState<'requests' | 'reviews' | 'outbox'>('requests');
+  const [tab, setTab] = useState<'orders' | 'requests' | 'reviews' | 'outbox'>('orders');
+  const [orders, setOrders] = useState<OrderRow[]>([]);
   const [requests, setRequests] = useState<CustomerRequestRecord[]>([]);
   const [reviews, setReviews] = useState<AdminReviewRow[]>([]);
   const [outbox, setOutbox] = useState<OutboxRow[]>([]);
@@ -79,6 +97,7 @@ export function AdminRequestsPage() {
       }
       const reqData = await reqRes.json();
       const revData = await revRes.json();
+      setOrders(Array.isArray(reqData.orders) ? reqData.orders : []);
       setRequests(Array.isArray(reqData.requests) ? reqData.requests : []);
       setOutbox(Array.isArray(reqData.outbox) ? reqData.outbox : []);
       setEmailConfigured(Boolean(reqData.emailConfigured));
@@ -348,6 +367,7 @@ export function AdminRequestsPage() {
         {/* Tabs */}
         <div className="flex flex-wrap gap-2 border-b border-[#0F1F1A]/10 pb-3">
           {[
+            { id: 'orders' as const, label: `Orders (${orders.length})` },
             { id: 'requests' as const, label: `Requests (${requests.length})` },
             { id: 'reviews' as const, label: `Reviews (${reviews.length})` },
             { id: 'outbox' as const, label: `Email outbox (${outbox.length})` },
@@ -366,6 +386,38 @@ export function AdminRequestsPage() {
             </button>
           ))}
         </div>
+
+        {/* Orders Tab */}
+        {tab === 'orders' && (
+          <div className="space-y-4">
+            {orders.length === 0 ? (
+              <div className="question-card bg-white p-8 text-sm text-[#5B6B64]">
+                No orders recorded yet.
+              </div>
+            ) : (
+              orders.map((ord) => (
+                <article key={ord.id} className="question-card bg-white p-6 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-display font-bold tabular-nums text-[#10905A]">
+                      {ord.reference} · ₹ {ord.amountInr} · {ord.status.toUpperCase()}
+                    </span>
+                    <span className="text-[#5B6B64]">
+                      Downloads: {ord.downloadCount} · Email: {ord.deliveryEmailStatus}
+                    </span>
+                  </div>
+                  <h2 className="font-display text-lg font-bold text-[#0F1F1A]">
+                    {ord.productTitle} — {ord.customerName}
+                  </h2>
+                  <p className="text-xs text-[#5B6B64]">
+                    {ord.customerEmail}
+                    {ord.customerPhone ? ` · ${ord.customerPhone}` : ''}
+                    {ord.razorpayPaymentId ? ` · Payment ID: ${ord.razorpayPaymentId}` : ''}
+                  </p>
+                </article>
+              ))
+            )}
+          </div>
+        )}
 
         {/* Requests Tab */}
         {tab === 'requests' && (
