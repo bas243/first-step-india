@@ -69,25 +69,53 @@ export function CheckoutModal({ open, productId, onClose }: CheckoutModalProps) 
     trackEvent('begin_checkout', { item_id: product.id, price_inr: priceInr });
 
     try {
-      const [scriptLoaded, orderRes] = await Promise.all([
-        loadRazorpayCheckoutScript(),
-        fetch('/api/payments/create-order', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            productId: product.id,
-            customerName: trimmedName,
-            customerEmail: trimmedEmail,
-            customerPhone: trimmedPhone || undefined,
-          }),
+      const orderRes = await fetch('/api/payments/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productId: product.id,
+          customerName: trimmedName,
+          customerEmail: trimmedEmail,
+          customerPhone: trimmedPhone || undefined,
         }),
-      ]);
+      });
 
-      const orderJson = (await orderRes.json().catch(() => ({}))) as Partial<CreateOrderResponse> & {
-        error?: string;
-      };
+      const orderJson = (await orderRes.json().catch(() => ({}))) as Partial<CreateOrderResponse> &
+        Partial<VerifiedOrderState> & {
+          freeOrder?: boolean;
+          error?: string;
+        };
 
-      if (!orderRes.ok || !orderJson.orderId || !orderJson.keyId) {
+      if (!orderRes.ok) {
+        setError(orderJson.error || 'Could not start checkout right now. Please try again.');
+        setSubmitting(false);
+        return;
+      }
+
+      // Server-side ₹0 free test order — skip Razorpay and go straight to success
+      if (orderJson.freeOrder && orderJson.downloadPath) {
+        onClose();
+        navigate('/checkout/success', {
+          state: {
+            verifiedOrder: {
+              orderRef: orderJson.orderRef!,
+              paymentId: orderJson.paymentId || 'FREE_TEST',
+              productId: orderJson.productId || product.id,
+              productSlug: orderJson.productSlug || product.slug,
+              productTitle: orderJson.productTitle || product.title,
+              amountInr: 0,
+              customerEmail: orderJson.customerEmail || trimmedEmail,
+              downloadPath: orderJson.downloadPath,
+              downloadReady: Boolean(orderJson.downloadReady),
+              emailStatus: orderJson.emailStatus || 'queued_outbox',
+            } satisfies VerifiedOrderState,
+          },
+        });
+        return;
+      }
+
+      const scriptLoaded = await loadRazorpayCheckoutScript();
+      if (!orderJson.orderId || !orderJson.keyId) {
         setError(orderJson.error || 'Could not start payment right now. Please try again.');
         setSubmitting(false);
         return;
@@ -301,15 +329,21 @@ export function CheckoutModal({ open, productId, onClose }: CheckoutModalProps) 
               {verifying
                 ? 'Confirming payment…'
                 : submitting
-                  ? 'Opening Razorpay…'
-                  : `Continue to pay ${formatInr(priceInr)}`}
+                  ? priceInr === 0
+                    ? 'Creating test order…'
+                    : 'Opening Razorpay…'
+                  : priceInr === 0
+                    ? 'Get free test download'
+                    : `Continue to pay ${formatInr(priceInr)}`}
             </span>
           </button>
 
           <p className="flex items-start gap-2 text-[11px] leading-relaxed text-[#5B6B64]">
             <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#10905A]" aria-hidden="true" />
             <span>
-              UPI, debit/credit cards and net banking processed securely by Razorpay. We never store your UPI PIN or card details.
+              {priceInr === 0
+                ? 'Testing mode (₹ 0): skips Razorpay and runs the exact same order, signed download link, and email delivery flow.'
+                : 'UPI, debit/credit cards and net banking processed securely by Razorpay. We never store your UPI PIN or card details.'}
             </span>
           </p>
         </form>

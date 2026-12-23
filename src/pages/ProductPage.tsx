@@ -43,8 +43,9 @@ export function ProductPage() {
   const { razorpayConfigured, openCheckout, handleBuyClick } = useBuyAction();
 
   const checkoutUrl = isFlagship ? SITE_CONFIG.CHECKOUT_URL : SITE_CONFIG.ATS_CHECKOUT_URL;
-  const configured = razorpayConfigured || isCheckoutUrlConfigured(checkoutUrl);
   const priceInr = product?.priceInr ?? SITE_CONFIG.flagshipPriceInr;
+  const configured =
+    priceInr === 0 || razorpayConfigured || isCheckoutUrlConfigured(checkoutUrl);
   const originalPriceInr = isFlagship ? SITE_CONFIG.flagshipOriginalPriceInr : null;
   const realDiscount = getRealDiscountPercent(priceInr, originalPriceInr);
   const publishedReviews = getPublishedReviews();
@@ -118,7 +119,7 @@ export function ProductPage() {
   }, []);
 
   const triggerBuy = () => {
-    if (razorpayConfigured && product) {
+    if ((priceInr === 0 || razorpayConfigured) && product) {
       openCheckout(product.id);
       return;
     }
