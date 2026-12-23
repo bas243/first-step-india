@@ -37,6 +37,8 @@ import { sendOrderDeliveryEmails, sendRequestEmails } from './server/email.ts';
 import {
   createRazorpayRemoteOrder,
   createSignedDownloadToken,
+  getDetectedDownloadEnvKeys,
+  getDownloadEnvStatus,
   getPublicRazorpayKeyId,
   getSafeDownloadTargetUrl,
   getServerCatalogItem,
@@ -188,6 +190,13 @@ async function startServer() {
 
   // POST /api/payments/create-order — authoritative server-side order creation
   app.post('/api/payments/create-order', async (req, res) => {
+    if (!isRazorpayConfigured()) {
+      res.status(503).json({
+        error: 'Online payments are not configured yet on this server.',
+      });
+      return;
+    }
+
     const ip = getClientIp(req);
     if (!orderLimiter.allow(ip)) {
       res.status(429).json({
@@ -218,64 +227,6 @@ async function startServer() {
 
     const internalId = `ord_${crypto.randomBytes(6).toString('hex')}`;
     const reference = `FSI-ORD-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
-
-    // Server-side ₹0 test mode: bypass Razorpay API and run full delivery + email flow directly
-    if (item.amountInr === 0) {
-      try {
-        const order = addOrderRecord({
-          id: internalId,
-          reference,
-          productId: item.id,
-          productSlug: item.slug,
-          productTitle: item.title,
-          amountInr: 0,
-          currency: 'INR',
-          customerName,
-          customerEmail,
-          customerPhone: rawPhone || undefined,
-          razorpayOrderId: `free_${internalId}`,
-          razorpayPaymentId: 'FREE_TEST',
-          status: 'paid',
-          downloadCount: 0,
-          deliveryEmailStatus: 'pending',
-          created_at: new Date().toISOString(),
-          paid_at: new Date().toISOString(),
-        });
-
-        const token = createSignedDownloadToken(order.id, order.productId);
-        const downloadPath = `/api/downloads/${token}`;
-        const fullDownloadUrl = `${getAppUrl(req).replace(/\/+$/, '')}${downloadPath}`;
-        const emailStatus = await sendOrderDeliveryEmails(order, fullDownloadUrl);
-        updateOrderEmailStatus(order.id, emailStatus);
-
-        res.status(201).json({
-          ok: true,
-          freeOrder: true,
-          orderRef: order.reference,
-          paymentId: 'FREE_TEST',
-          productId: order.productId,
-          productSlug: order.productSlug,
-          productTitle: order.productTitle,
-          amountInr: 0,
-          customerEmail: order.customerEmail,
-          downloadPath,
-          downloadReady: Boolean(getSafeDownloadTargetUrl(order.productId)),
-          emailStatus,
-        });
-        return;
-      } catch (err) {
-        console.error('Failed to process free test order:', err);
-        res.status(500).json({ error: 'Could not complete your free test order right now.' });
-        return;
-      }
-    }
-
-    if (!isRazorpayConfigured()) {
-      res.status(503).json({
-        error: 'Online payments are not configured yet on this server.',
-      });
-      return;
-    }
 
     try {
       const rzpOrder = await createRazorpayRemoteOrder({
@@ -403,6 +354,10 @@ async function startServer() {
 
     const targetUrl = getSafeDownloadTargetUrl(order.productId);
     if (!targetUrl) {
+      const diag = getDownloadEnvStatus(order.productId);
+      console.warn(
+        `[download] Unavailable for ${order.reference} (${order.productId}): ${diag.envKey} is ${diag.reason}. Matching env keys: ${getDetectedDownloadEnvKeys().join(', ') || '(none)'}`
+      );
       res.status(503).send(
         `Your payment (${order.reference}) is confirmed! Our automated file link is being connected. Please WhatsApp +91 6006584894 or email support@firststepindia.site with your order reference for instant delivery.`
       );
@@ -651,6 +606,11 @@ async function startServer() {
         process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim()
       ),
       paymentsConfigured: isRazorpayConfigured(),
+      downloads: {
+        interviewBook: getDownloadEnvStatus('fresher-interview-question-bank'),
+        atsResume: getDownloadEnvStatus('ats-resume-template-guide'),
+        detectedKeys: getDetectedDownloadEnvKeys(),
+      },
     });
   });
 

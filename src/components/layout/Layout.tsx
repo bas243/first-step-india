@@ -246,21 +246,15 @@ const CheckoutContext = createContext<CheckoutContextValue>({
 export function useBuyAction() {
   const { razorpayConfigured, openCheckout } = useContext(CheckoutContext);
   const urlConfigured = isCheckoutUrlConfigured(SITE_CONFIG.CHECKOUT_URL);
-  const freeMode =
-    SITE_CONFIG.flagshipPriceInr === 0 || SITE_CONFIG.atsResumePriceInr === 0;
   return {
-    configured: freeMode || razorpayConfigured || urlConfigured,
+    configured: razorpayConfigured || urlConfigured,
     razorpayConfigured,
     openCheckout,
     handleBuyClick: (
       navigate?: (path: string) => void,
       productId = 'fresher-interview-question-bank'
     ) => {
-      const itemPrice =
-        productId === 'fresher-interview-question-bank'
-          ? SITE_CONFIG.flagshipPriceInr
-          : SITE_CONFIG.atsResumePriceInr;
-      if (itemPrice === 0 || razorpayConfigured) {
+      if (razorpayConfigured) {
         openCheckout(productId);
         return;
       }

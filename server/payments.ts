@@ -173,6 +173,39 @@ export function getSafeDownloadTargetUrl(productId: string): string | null {
   }
 }
 
+export interface DownloadEnvStatus {
+  envKey: string;
+  configured: boolean;
+  reason: 'ok' | 'missing' | 'invalid_url' | 'not_https';
+}
+
+export function getDownloadEnvStatus(productId: string): DownloadEnvStatus {
+  const item = getServerCatalogItem(productId);
+  if (!item) {
+    return { envKey: 'UNKNOWN', configured: false, reason: 'missing' };
+  }
+  const raw = process.env[item.downloadEnvKey]?.trim().replace(/^["']|["']$/g, '').trim();
+  if (!raw) {
+    return { envKey: item.downloadEnvKey, configured: false, reason: 'missing' };
+  }
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:') {
+      return { envKey: item.downloadEnvKey, configured: false, reason: 'not_https' };
+    }
+    return { envKey: item.downloadEnvKey, configured: true, reason: 'ok' };
+  } catch {
+    return { envKey: item.downloadEnvKey, configured: false, reason: 'invalid_url' };
+  }
+}
+
+/** Returns ONLY env variable NAMES matching download/book/resume keywords (never values). */
+export function getDetectedDownloadEnvKeys(): string[] {
+  return Object.keys(process.env).filter((k) =>
+    /INTERVIEW|ATS|BOOK|RESUME|DOWNLOAD/i.test(k)
+  );
+}
+
 export async function createRazorpayRemoteOrder(params: {
   amountInr: number;
   receipt: string;

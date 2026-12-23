@@ -67,6 +67,11 @@ export function AdminRequestsPage() {
   const [reviews, setReviews] = useState<AdminReviewRow[]>([]);
   const [outbox, setOutbox] = useState<OutboxRow[]>([]);
   const [emailConfigured, setEmailConfigured] = useState(false);
+  const [downloadDiag, setDownloadDiag] = useState<{
+    interviewBook: { envKey: string; configured: boolean; reason: string };
+    atsResume: { envKey: string; configured: boolean; reason: string };
+    detectedKeys: string[];
+  } | null>(null);
   const [dataBusy, setDataBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
 
@@ -101,6 +106,7 @@ export function AdminRequestsPage() {
       setRequests(Array.isArray(reqData.requests) ? reqData.requests : []);
       setOutbox(Array.isArray(reqData.outbox) ? reqData.outbox : []);
       setEmailConfigured(Boolean(reqData.emailConfigured));
+      setDownloadDiag(reqData.downloads || null);
       setReviews(Array.isArray(revData.reviews) ? revData.reviews : []);
     } catch {
       setFeedback('Could not load latest entries.');
@@ -357,6 +363,28 @@ export function AdminRequestsPage() {
             Live email sending is not configured yet (<code>RESEND_API_KEY</code> and <code>EMAIL_FROM</code> are empty). Confirmation and owner emails are safely recorded in the <strong>Email Outbox</strong> tab below until you add those secrets.
           </div>
         )}
+
+        {downloadDiag &&
+          (!downloadDiag.interviewBook.configured || !downloadDiag.atsResume.configured) && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs leading-relaxed text-amber-950 space-y-1.5">
+              <p className="font-semibold">Download link environment check</p>
+              <p>
+                <code>{downloadDiag.interviewBook.envKey}</code>:{' '}
+                <strong>{downloadDiag.interviewBook.reason}</strong>
+                {' · '}
+                <code>{downloadDiag.atsResume.envKey}</code>:{' '}
+                <strong>{downloadDiag.atsResume.reason}</strong>
+              </p>
+              <p>
+                Detected env key names on server:{' '}
+                <code>
+                  {downloadDiag.detectedKeys.length > 0
+                    ? downloadDiag.detectedKeys.join(', ')
+                    : '(none matching DOWNLOAD / BOOK / RESUME / ATS)'}
+                </code>
+              </p>
+            </div>
+          )}
 
         {feedback && (
           <p role="status" className="text-xs font-semibold text-[#10905A]">
