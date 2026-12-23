@@ -20,7 +20,7 @@ import { getSeoForPath } from '../../data/seo';
 import { shouldShowReviewsLink } from '../../data/reviews';
 import { formatInr, getWhatsAppHref, isCheckoutUrlConfigured } from '../../utils/validation';
 import { fetchPaymentConfig } from '../../utils/razorpay';
-import { trackEvent } from '../../utils/analytics';
+import { setAnalyticsConsent, trackEvent, trackPageView } from '../../utils/analytics';
 import { BrandWordmark } from '../ui/Primitives';
 import { CheckoutModal } from '../checkout/CheckoutModal';
 
@@ -197,6 +197,7 @@ function QuietCookieNotice() {
     } catch {
       // ignore
     }
+    setAnalyticsConsent(value);
     setVisible(false);
   };
 
@@ -293,6 +294,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [curtainKey, setCurtainKey] = useState(0);
   const [razorpayConfigured, setRazorpayConfigured] = useState(false);
   const [checkoutProductId, setCheckoutProductId] = useState<string | null>(null);
+  const didMountRouteRef = useRef(false);
+
+  useEffect(() => {
+    if (!didMountRouteRef.current) {
+      didMountRouteRef.current = true;
+      return;
+    }
+    trackPageView();
+  }, [location.pathname, location.search]);
 
   useEffect(() => {
     let active = true;

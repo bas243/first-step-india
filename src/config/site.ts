@@ -114,7 +114,7 @@ export const SITE_CONFIG = {
   /** Analytics placeholders — safely no-op until real IDs are added */
   analytics: {
     ga4MeasurementId: 'G-XXXXXXXXXX',
-    metaPixelId: '000000000000000',
+    metaPixelId: '1931260834971878',
   },
 
   /** Optional social URLs (empty href stays hidden) */
